@@ -44,7 +44,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             valign = END,
             vexpand = true
         };
-        if (greetd_client.show_manual_login_hint) {
+        if (greetd_client.show_manual_login_hint && !Greeter.Application.lock_mode) {
             extra_login_box.append (manual_login_button);
         }
 
@@ -265,7 +265,15 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
                 }
 
                 gsettings.set_string ("last-session-type", session);
+                if (user_card != null && !Greeter.Application.lock_mode) {
+                    user_card.user.set_session (session);
+                }
+
                 greetd_client.start_session_sync (session);
+
+                if (Greeter.Application.lock_mode) {
+                    application.quit ();
+                }
 
                 return;
             } catch (Error e) {
@@ -302,6 +310,18 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
 
         var users_list = Act.UserManager.get_default ().list_users ();
+        if (Greeter.Application.lock_mode) {
+            // Locking only ever shows the user who owns this session
+            var current = GLib.Environment.get_user_name ();
+            var only_current = new GLib.SList<unowned Act.User> ();
+            foreach (unowned var u in users_list) {
+                if (u.user_name == current) {
+                    only_current.append (u);
+                }
+            }
+            users_list = (owned) only_current;
+        }
+
         if (users_list.length () > 0) {
             users_list.foreach (add_card);
 
@@ -320,7 +340,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             if (!user_selected) {
                 carousel.scroll_to (user_cards.peek_head (), true);
             }
-        } else {
+        } else if (!Greeter.Application.lock_mode) {
             datetime_revealer.reveal_child = false;
 
             /* We're not certain that scaling factor will change, but try to wait for GSD in case it does */
@@ -393,6 +413,24 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         current_card = user_card;
 
         datetime_widget.is_24h = user_card.is_24h;
+
+        // Restore the session this user last picked (stored in AccountsService)
+        unowned var saved_session = user_card.user.get_session ();
+        if (saved_session != null && saved_session != "") {
+            var select_action = (GLib.SimpleAction?) application.lookup_action ("select-session");
+            if (select_action != null && select_action.get_state_hint () != null) {
+                var hint = select_action.get_state_hint ();
+                GLib.Variant? val = null;
+                string? name = null;
+                var iter = hint.iterator ();
+                while (iter.next ("{sv}", out name, out val)) {
+                    if (val.get_string () == saved_session) {
+                        select_action.set_state (val);
+                        break;
+                    }
+                }
+            }
+        }
 
         user_card.on_selected ();
     }

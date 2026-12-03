@@ -1,0 +1,105 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Oculus Desktop: replaces the greetd conversation when the greeter runs as an
+ * in-session lock screen (io.elementary.greeter --lock). Authenticates the current
+ * user through the pantheon-screenlock PAM service and unlocks the logind session.
+ */
+
+[DBus (name = "org.freedesktop.login1.Session")]
+private interface Greeter.LogindSession : GLib.Object {
+    public abstract void unlock () throws GLib.Error;
+    public abstract void set_locked_hint (bool locked) throws GLib.Error;
+}
+
+[DBus (name = "org.freedesktop.login1.Manager")]
+private interface Greeter.LogindManager : GLib.Object {
+    public abstract GLib.ObjectPath get_session (string session_id) throws GLib.Error;
+}
+
+public class Greeter.LockClient : Greeter.GreetdClient {
+    private const string PAM_SERVICE = "pantheon-screenlock";
+
+    private static unowned LockClient? instance = null;
+
+    public LockClient () {
+        base (null);
+        instance = this;
+    }
+
+    public override void authenticate (string username) throws GLib.Error {
+        cancel_authentication ();
+
+        is_authenticated = false;
+        in_authentication = true;
+        GreeterPam.start (PAM_SERVICE, username, on_pam_message, on_pam_done);
+    }
+
+    public override void respond (string response) throws GLib.Error {
+        GreeterPam.respond (response);
+    }
+
+    public override void cancel_authentication () {
+        if (!in_authentication) {
+            return;
+        }
+
+        in_authentication = false;
+        GreeterPam.cancel ();
+    }
+
+    public override void start_session_sync (string key) throws GLib.Error {
+        string? session_id = GLib.Environment.get_variable ("XDG_SESSION_ID");
+
+        var manager = GLib.Bus.get_proxy_sync<Greeter.LogindManager> (
+            GLib.BusType.SYSTEM, "org.freedesktop.login1", "/org/freedesktop/login1"
+        );
+
+        GLib.ObjectPath path;
+        if (session_id != null) {
+            path = manager.get_session (session_id);
+        } else {
+            path = new GLib.ObjectPath ("/org/freedesktop/login1/session/self");
+        }
+
+        var session = GLib.Bus.get_proxy_sync<Greeter.LogindSession> (
+            GLib.BusType.SYSTEM, "org.freedesktop.login1", path
+        );
+        session.unlock ();
+    }
+
+    private static void on_pam_message (string text, int style) {
+        if (instance == null) {
+            return;
+        }
+
+        switch (style) {
+            case 0:
+                instance.show_prompt (text, Greeter.PromptType.SECRET);
+                break;
+            case 1:
+                instance.show_prompt (text, Greeter.PromptType.QUESTION);
+                break;
+            case 2:
+                instance.show_message (text, Greeter.MessageType.INFO);
+                break;
+            default:
+                instance.show_message (text, Greeter.MessageType.ERROR);
+                break;
+        }
+    }
+
+    private static void on_pam_done (bool success) {
+        if (instance == null) {
+            return;
+        }
+
+        instance.finish (success);
+    }
+
+    private void finish (bool success) {
+        in_authentication = false;
+        is_authenticated = success;
+        authentication_complete ();
+    }
+}

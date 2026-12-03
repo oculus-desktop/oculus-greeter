@@ -20,6 +20,11 @@
  */
 
 public class Greeter.Application : Gtk.Application {
+    /**
+     * True when running as the in-session lock screen (--lock) instead of the greetd greeter.
+     */
+    public static bool lock_mode = false;
+
     private Greeter.GreetdClient greetd_client;
 
     public Application () {
@@ -41,6 +46,8 @@ public class Greeter.Application : Gtk.Application {
 
         Granite.init ();
 
+        // In lock mode we run inside the user's session, which already has a real portal and settings
+        if (!lock_mode) {
         GLib.Bus.own_name (
             SESSION,
             "org.freedesktop.portal.Desktop",
@@ -55,6 +62,7 @@ public class Greeter.Application : Gtk.Application {
             () => debug ("org.freedesktop.portal.Desktop acquired"),
             () => debug ("org.freedesktop.portal.Desktop lost")
         );
+        }
 
         unowned var gtk_settings = Gtk.Settings.get_default ();
         unowned var settings_portal = SettingsPortal.get_default ();
@@ -74,7 +82,11 @@ public class Greeter.Application : Gtk.Application {
             critical (e.message);
         }
 
-        greetd_client = new Greeter.GreetdClient (greeter_conf);
+        if (lock_mode) {
+            greetd_client = new Greeter.LockClient ();
+        } else {
+            greetd_client = new Greeter.GreetdClient (greeter_conf);
+        }
 
         unowned var sessions = greetd_client.get_sessions ();
 
@@ -110,9 +122,18 @@ public class Greeter.Application : Gtk.Application {
     }
 
     public static int main (string[] args) {
+        string[] filtered = {};
+        foreach (unowned var arg in args) {
+            if (arg == "--lock") {
+                lock_mode = true;
+            } else {
+                filtered += arg;
+            }
+        }
+
         // Connect to UserManager as early as possible
         Act.UserManager.get_default ();
 
-        return new Greeter.Application ().run (args);
+        return new Greeter.Application ().run (filtered);
     }
 }

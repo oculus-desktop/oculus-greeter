@@ -32,8 +32,8 @@ public class Greeter.GreetdClient : GLib.Object {
     public signal void show_prompt (string text, Greeter.PromptType type);
     public signal void authentication_complete ();
 
-    public bool is_authenticated { get; private set; default = false; }
-    public bool in_authentication { get; private set; default = false; }
+    public bool is_authenticated { get; protected set; default = false; }
+    public bool in_authentication { get; protected set; default = false; }
 
     // Greeter-side policy, read from io.elementary.greeter.conf ([greeter] section)
     public bool show_manual_login_hint { get; private set; default = false; }
@@ -168,7 +168,7 @@ public class Greeter.GreetdClient : GLib.Object {
         return obj;
     }
 
-    public void authenticate (string username) throws GLib.Error {
+    public virtual void authenticate (string username) throws GLib.Error {
         cancel_authentication ();
 
         is_authenticated = false;
@@ -179,13 +179,13 @@ public class Greeter.GreetdClient : GLib.Object {
         handle_response (request (req));
     }
 
-    public void respond (string response) throws GLib.Error {
+    public virtual void respond (string response) throws GLib.Error {
         var req = new_request ("post_auth_message_response");
         req.set_string_member ("response", response);
         handle_response (request (req));
     }
 
-    public void cancel_authentication () {
+    public virtual void cancel_authentication () {
         if (!in_authentication) {
             return;
         }
@@ -242,7 +242,7 @@ public class Greeter.GreetdClient : GLib.Object {
         handle_response (request (req));
     }
 
-    public void start_session_sync (string key) throws GLib.Error {
+    public virtual void start_session_sync (string key) throws GLib.Error {
         Greeter.SessionInfo? session = null;
         foreach (unowned var s in sessions) {
             if (s.key == key) {
@@ -262,7 +262,8 @@ public class Greeter.GreetdClient : GLib.Object {
 
         var env = new Json.Array ();
         env.add_string_element ("XDG_SESSION_TYPE=wayland");
-        env.add_string_element ("XDG_SESSION_DESKTOP=%s".printf (key));
+        // logind session metadata (pam_systemd reads these from the PAM environment): Pantheon sessions are all "pantheon"
+        env.add_string_element ("XDG_SESSION_DESKTOP=%s".printf (key.has_prefix ("pantheon") ? "pantheon" : key));
 
         var req = new_request ("start_session");
         req.set_array_member ("cmd", cmd);
