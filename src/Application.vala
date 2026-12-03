@@ -82,7 +82,15 @@ public class Greeter.Application : Gtk.Application {
         if (settings.get_string ("last-session-type") != "") {
             selected_session = settings.get_string ("last-session-type");
         } else if (sessions.length () > 0) {
+            // The directory read order is arbitrary; do not let another installed desktop session
+            // (e.g. gnome) win by accident. Prefer Pantheon, otherwise the first one found.
             selected_session = sessions.first ().data.key;
+            foreach (unowned var s in sessions) {
+                if (s.key == "pantheon-wayland") {
+                    selected_session = s.key;
+                    break;
+                }
+            }
         }
 
         var select_session_action = new GLib.SimpleAction.stateful ("select-session", GLib.VariantType.STRING, selected_session);
