@@ -4,5 +4,4 @@ Comment=Pantheon Greeter
 Icon=io.elementary.greeter.settings
 Exec=env GALA_SESSION_TYPE=greeter XDG_CURRENT_DESKTOP=Pantheon gala --wayland
 Type=Application
-X-LightDM-Session-Type=wayland
 NoDisplay=true

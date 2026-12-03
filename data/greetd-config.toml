@@ -1,0 +1,7 @@
+# Example /etc/greetd/config.toml for the Pantheon greeter (see Oculus Desktop os-image).
+[terminal]
+vt = 1
+
+[default_session]
+command = "env GALA_SESSION_TYPE=greeter XDG_CURRENT_DESKTOP=Pantheon gala --wayland"
+user = "greetd"

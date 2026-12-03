@@ -20,7 +20,7 @@
  */
 
 public class Greeter.Application : Gtk.Application {
-    private LightDM.Greeter lightdm_greeter;
+    private Greeter.GreetdClient greetd_client;
 
     public Application () {
         Object (
@@ -67,20 +67,20 @@ public class Greeter.Application : Gtk.Application {
 
         var settings = new GLib.Settings ("io.elementary.greeter");
 
-        lightdm_greeter = new LightDM.Greeter ();
+        var greeter_conf = new GLib.KeyFile ();
         try {
-            lightdm_greeter.connect_to_daemon_sync ();
+            greeter_conf.load_from_file (GLib.Path.build_filename (Constants.CONF_DIR, "io.elementary.greeter.conf"), GLib.KeyFileFlags.NONE);
         } catch (Error e) {
-            critical ("LightDM couldn't connect to daemon: %s", e.message);
+            critical (e.message);
         }
 
-        unowned var sessions = LightDM.get_sessions ();
+        greetd_client = new Greeter.GreetdClient (greeter_conf);
+
+        unowned var sessions = greetd_client.get_sessions ();
 
         var selected_session = "";
         if (settings.get_string ("last-session-type") != "") {
             selected_session = settings.get_string ("last-session-type");
-        } else if (lightdm_greeter.default_session_hint != null) {
-            selected_session = lightdm_greeter.default_session_hint;
         } else if (sessions.length () > 0) {
             selected_session = sessions.first ().data.key;
         }
@@ -103,7 +103,7 @@ public class Greeter.Application : Gtk.Application {
 
     public override void activate () {
         if (active_window == null) {
-            add_window (new Greeter.MainWindow (lightdm_greeter));
+            add_window (new Greeter.MainWindow (greetd_client));
         }
 
         active_window.present ();

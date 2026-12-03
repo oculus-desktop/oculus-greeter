@@ -15,7 +15,7 @@ You'll need the following dependencies:
 * libgranite-dev >= 5.5.0
 * libgtk-3-dev
 * libhandy-1-dev >= 0.90.0
-* liblightdm-gobject-1-dev >= 1.30.0
+* libjson-glib-dev
 * libmutter-13-dev
 * libx11-dev
 * meson
@@ -33,8 +33,7 @@ To install, use `ninja install`
 
 ## Testing & Debugging
 
-Run LightDM in test mode with Xephyr:
-
-    lightdm --test-mode --debug
-
-You can then find the debug log in `~/.cache/lightdm/log`
+This fork talks to greetd (`$GREETD_SOCK`). To test, run it under greetd on a spare VT with the
+example config in `data/greetd-config.toml`; sessions are read from `/usr/share/wayland-sessions`
+(override with `GREETD_SESSION_DIRS`). Greeter policy lives in `io.elementary.greeter.conf`
+(`show-manual-login`, `hide-users`, `activate-numlock`).

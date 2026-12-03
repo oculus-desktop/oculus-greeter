@@ -5,7 +5,7 @@ gdk_wl_dep = dependency('gtk4-wayland')
 gtk_dep = dependency('gtk4')
 granite_dep = dependency('granite-7')
 adw_dep = dependency('libadwaita-1')
-lightdm_dep = dependency('liblightdm-gobject-1', version: '>= 1.30.0')
+json_dep = dependency('json-glib-1.0')
 m_dep = meson.get_compiler('c').find_library('m')
 wl_client_dep = dependency('wayland-client')
 
@@ -16,6 +16,7 @@ executable(
     greeter_resources,
     'Application.vala',
     'FPrintUtils.vala',
+    'GreetdClient.vala',
     'MainWindow.vala',
     'PantheonAccountsServicePlugin.vala',
     'Settings.vala',
@@ -28,7 +29,7 @@ executable(
     'Widgets/PasswordEntry.vala',
     'Widgets/SessionButton.vala',
     config_header,
-    dependencies: [ accountsservice_dep, gobject_dep, glib_dep, gdk_wl_dep, gtk_dep, granite_dep, adw_dep, lightdm_dep, m_dep, pantheon_desktop_shell_dep, wl_client_dep ],
+    dependencies: [ accountsservice_dep, gobject_dep, glib_dep, gdk_wl_dep, gtk_dep, granite_dep, adw_dep, json_dep, m_dep, pantheon_desktop_shell_dep, wl_client_dep ],
     install : true,
     install_dir: install_path
 )

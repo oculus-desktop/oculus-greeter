@@ -1,0 +1,276 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-FileCopyrightText: 2026 Oculus Desktop
+ *
+ * Minimal greetd IPC client (https://man.sr.ht/~kennylevinsen/greetd/):
+ * 4-byte native-endian length prefix followed by a JSON payload over $GREETD_SOCK.
+ * Replaces LightDM.Greeter. API is intentionally close to it to keep MainWindow small.
+ */
+
+public enum Greeter.MessageType {
+    INFO,
+    ERROR
+}
+
+public enum Greeter.PromptType {
+    QUESTION,
+    SECRET
+}
+
+public class Greeter.SessionInfo : GLib.Object {
+    public string key { get; construct; }
+    public string name { get; construct; }
+    public string[] argv { get; construct; }
+
+    public SessionInfo (string key, string name, string[] argv) {
+        Object (key: key, name: name, argv: argv);
+    }
+}
+
+public class Greeter.GreetdClient : GLib.Object {
+    public signal void show_message (string text, Greeter.MessageType type);
+    public signal void show_prompt (string text, Greeter.PromptType type);
+    public signal void authentication_complete ();
+
+    public bool is_authenticated { get; private set; default = false; }
+    public bool in_authentication { get; private set; default = false; }
+
+    // Greeter-side policy, read from io.elementary.greeter.conf ([greeter] section)
+    public bool show_manual_login_hint { get; private set; default = false; }
+    public bool hide_users_hint { get; private set; default = false; }
+
+    private GLib.SocketConnection? connection = null;
+    private GLib.List<Greeter.SessionInfo> sessions;
+
+    public GreetdClient (GLib.KeyFile? conf) {
+        if (conf != null) {
+            try {
+                show_manual_login_hint = conf.get_boolean ("greeter", "show-manual-login");
+            } catch (Error e) {
+                debug (e.message);
+            }
+            try {
+                hide_users_hint = conf.get_boolean ("greeter", "hide-users");
+            } catch (Error e) {
+                debug (e.message);
+            }
+        }
+
+        load_sessions ();
+    }
+
+    public unowned GLib.List<Greeter.SessionInfo> get_sessions () {
+        return sessions;
+    }
+
+    private void load_sessions () {
+        sessions = new GLib.List<Greeter.SessionInfo> ();
+
+        string[] dirs = {};
+        var env_dirs = GLib.Environment.get_variable ("GREETD_SESSION_DIRS");
+        if (env_dirs != null) {
+            dirs = env_dirs.split (":");
+        } else {
+            dirs = { "/usr/share/wayland-sessions" };
+        }
+
+        foreach (unowned string dir_path in dirs) {
+            try {
+                var dir = GLib.Dir.open (dir_path);
+                string? name;
+                while ((name = dir.read_name ()) != null) {
+                    if (!name.has_suffix (".desktop")) {
+                        continue;
+                    }
+
+                    var keyfile = new GLib.KeyFile ();
+                    try {
+                        keyfile.load_from_file (GLib.Path.build_filename (dir_path, name), GLib.KeyFileFlags.NONE);
+                        if (keyfile.get_boolean ("Desktop Entry", "Hidden") ||
+                            keyfile.get_boolean ("Desktop Entry", "NoDisplay")) {
+                            continue;
+                        }
+                    } catch (GLib.KeyFileError.KEY_NOT_FOUND e) {
+                        // Hidden/NoDisplay are optional
+                    } catch (Error e) {
+                        warning ("Unable to read session %s: %s", name, e.message);
+                        continue;
+                    }
+
+                    try {
+                        var exec = keyfile.get_string ("Desktop Entry", "Exec");
+                        string[] argv;
+                        GLib.Shell.parse_argv (exec, out argv);
+                        sessions.append (new Greeter.SessionInfo (
+                            name.substring (0, name.length - ".desktop".length),
+                            keyfile.get_locale_string ("Desktop Entry", "Name"),
+                            argv
+                        ));
+                    } catch (Error e) {
+                        warning ("Invalid session %s: %s", name, e.message);
+                    }
+                }
+            } catch (Error e) {
+                debug ("Unable to read sessions from %s: %s", dir_path, e.message);
+            }
+        }
+    }
+
+    private void ensure_connected () throws GLib.Error {
+        if (connection != null && !connection.is_closed ()) {
+            return;
+        }
+
+        var path = GLib.Environment.get_variable ("GREETD_SOCK");
+        if (path == null) {
+            throw new GLib.IOError.NOT_CONNECTED ("GREETD_SOCK is not set; not running under greetd");
+        }
+
+        var client = new GLib.SocketClient ();
+        connection = client.connect (new GLib.UnixSocketAddress (path));
+    }
+
+    private Json.Object request (Json.Object req) throws GLib.Error {
+        ensure_connected ();
+
+        var generator = new Json.Generator ();
+        var root = new Json.Node (Json.NodeType.OBJECT);
+        root.set_object (req);
+        generator.root = root;
+        size_t len;
+        var data = generator.to_data (out len);
+
+        var out_stream = connection.output_stream;
+        var header = new uint8[4];
+        *((uint32*) header) = (uint32) len;
+        out_stream.write_all (header, null);
+        out_stream.write_all (data.data[0:len], null);
+
+        var in_stream = connection.input_stream;
+        var rheader = new uint8[4];
+        in_stream.read_all (rheader, null, null);
+        uint32 rlen = *((uint32*) rheader);
+        if (rlen == 0 || rlen > 1024 * 1024) {
+            throw new GLib.IOError.INVALID_DATA ("Invalid greetd response length");
+        }
+
+        var body = new uint8[rlen];
+        in_stream.read_all (body, null, null);
+
+        var parser = new Json.Parser ();
+        parser.load_from_data ((string) body, (ssize_t) rlen);
+        return parser.get_root ().get_object ();
+    }
+
+    private Json.Object new_request (string type) {
+        var obj = new Json.Object ();
+        obj.set_string_member ("type", type);
+        return obj;
+    }
+
+    public void authenticate (string username) throws GLib.Error {
+        cancel_authentication ();
+
+        is_authenticated = false;
+        in_authentication = true;
+
+        var req = new_request ("create_session");
+        req.set_string_member ("username", username);
+        handle_response (request (req));
+    }
+
+    public void respond (string response) throws GLib.Error {
+        var req = new_request ("post_auth_message_response");
+        req.set_string_member ("response", response);
+        handle_response (request (req));
+    }
+
+    public void cancel_authentication () {
+        if (!in_authentication) {
+            return;
+        }
+
+        in_authentication = false;
+        try {
+            request (new_request ("cancel_session"));
+        } catch (Error e) {
+            debug ("cancel_session: %s", e.message);
+            connection = null;
+        }
+    }
+
+    private void handle_response (Json.Object resp) throws GLib.Error {
+        switch (resp.get_string_member ("type")) {
+            case "success":
+                in_authentication = false;
+                is_authenticated = true;
+                authentication_complete ();
+                break;
+            case "auth_message":
+                var text = resp.get_string_member ("auth_message");
+                switch (resp.get_string_member ("auth_message_type")) {
+                    case "visible":
+                        show_prompt (text, Greeter.PromptType.QUESTION);
+                        break;
+                    case "secret":
+                        show_prompt (text, Greeter.PromptType.SECRET);
+                        break;
+                    case "error":
+                        show_message (text, Greeter.MessageType.ERROR);
+                        answer_info ();
+                        break;
+                    default:
+                        show_message (text, Greeter.MessageType.INFO);
+                        answer_info ();
+                        break;
+                }
+                break;
+            default: // "error"
+                warning ("greetd: %s", resp.has_member ("description") ? resp.get_string_member ("description") : "error");
+                // The session must be cancelled before another one can be created
+                in_authentication = true;
+                cancel_authentication ();
+                is_authenticated = false;
+                authentication_complete ();
+                break;
+        }
+    }
+
+    // info/error messages need an (empty) acknowledgement for the conversation to proceed
+    private void answer_info () throws GLib.Error {
+        var req = new_request ("post_auth_message_response");
+        handle_response (request (req));
+    }
+
+    public void start_session_sync (string key) throws GLib.Error {
+        Greeter.SessionInfo? session = null;
+        foreach (unowned var s in sessions) {
+            if (s.key == key) {
+                session = s;
+                break;
+            }
+        }
+
+        if (session == null) {
+            throw new GLib.IOError.NOT_FOUND ("Unknown session '%s'".printf (key));
+        }
+
+        var cmd = new Json.Array ();
+        foreach (unowned string arg in session.argv) {
+            cmd.add_string_element (arg);
+        }
+
+        var env = new Json.Array ();
+        env.add_string_element ("XDG_SESSION_TYPE=wayland");
+        env.add_string_element ("XDG_SESSION_DESKTOP=%s".printf (key));
+
+        var req = new_request ("start_session");
+        req.set_array_member ("cmd", cmd);
+        req.set_array_member ("env", env);
+
+        var resp = request (req);
+        if (resp.get_string_member ("type") != "success") {
+            throw new GLib.IOError.FAILED (resp.has_member ("description") ? resp.get_string_member ("description") : "greetd refused to start the session");
+        }
+    }
+}

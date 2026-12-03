@@ -10,7 +10,7 @@ i18n = import('i18n')
 vala = meson.get_compiler('vala')
 
 conf_data = configuration_data()
-conf_data.set('CONF_DIR', join_paths(get_option('sysconfdir'), 'lightdm'))
+conf_data.set('CONF_DIR', join_paths(get_option('prefix'), get_option('datadir'), 'io.elementary.greeter'))
 conf_data.set('GETTEXT_PACKAGE', meson.project_name())
 conf_data.set('LOCALE_DIR', join_paths(get_option('prefix'), get_option('localedir')))
 

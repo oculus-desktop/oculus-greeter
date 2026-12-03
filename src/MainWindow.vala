@@ -6,7 +6,7 @@
  */
 
 public class Greeter.MainWindow : Gtk.ApplicationWindow {
-    public LightDM.Greeter lightdm_greeter { private get; construct; }
+    public Greeter.GreetdClient greetd_client { private get; construct; }
 
     private Pantheon.Desktop.Greeter? desktop_greeter;
     private GLib.Queue<unowned Greeter.UserCard> user_cards;
@@ -22,8 +22,8 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
     private bool installer_mode = false;
 
-    public MainWindow (LightDM.Greeter lightdm_greeter) {
-        Object (lightdm_greeter: lightdm_greeter);
+    public MainWindow (Greeter.GreetdClient greetd_client) {
+        Object (greetd_client: greetd_client);
     }
 
     construct {
@@ -32,11 +32,10 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         gsettings = new GLib.Settings ("io.elementary.greeter");
         settings = new Greeter.Settings ();
 
-        lightdm_greeter.show_message.connect (show_message);
-        lightdm_greeter.show_prompt.connect (show_prompt);
-        lightdm_greeter.authentication_complete.connect (authentication_complete);
+        greetd_client.show_message.connect (show_message);
+        greetd_client.show_prompt.connect (show_prompt);
+        greetd_client.authentication_complete.connect (authentication_complete);
 
-        var guest_login_button = new Gtk.Button.with_label (_("Log in as Guest"));
         var manual_login_button = new Gtk.ToggleButton.with_label (_("Manual Login…"));
 
         var extra_login_box = new Gtk.Box (HORIZONTAL, 12) {
@@ -45,10 +44,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             valign = END,
             vexpand = true
         };
-        if (lightdm_greeter.has_guest_account_hint) {
-            extra_login_box.append (guest_login_button);
-        }
-        if (lightdm_greeter.show_manual_login_hint) {
+        if (greetd_client.show_manual_login_hint) {
             extra_login_box.append (manual_login_button);
         }
 
@@ -97,18 +93,10 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
                 current_card = user_cards.peek_nth (current_user_card_index);
 
                 try {
-                    lightdm_greeter.authenticate (((UserCard) current_card).user.user_name);
+                    greetd_client.authenticate (((UserCard) current_card).user.user_name);
                 } catch (Error e) {
                     critical (e.message);
                 }
-            }
-        });
-
-        guest_login_button.clicked.connect (() => {
-            try {
-                lightdm_greeter.authenticate_as_guest ();
-            } catch (Error e) {
-                critical (e.message);
             }
         });
 
@@ -116,8 +104,8 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         card_size_group.add_widget (extra_login_box);
         card_size_group.add_widget (manual_card);
 
-        lightdm_greeter.bind_property ("hide-users-hint", manual_login_button, "sensitive", GLib.BindingFlags.SYNC_CREATE | GLib.BindingFlags.INVERT_BOOLEAN);
-        lightdm_greeter.bind_property ("hide-users-hint", manual_login_button, "active", GLib.BindingFlags.SYNC_CREATE);
+        manual_login_button.sensitive = !greetd_client.hide_users_hint;
+        manual_login_button.active = greetd_client.hide_users_hint;
 
         unowned var user_manager = Act.UserManager.get_default ();
         user_manager.user_added.connect (() => load_users.begin ());
@@ -229,7 +217,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
     }
 
-    private void show_message (string text, LightDM.MessageType type) {
+    private void show_message (string text, Greeter.MessageType type) {
         var messagetext = Greeter.FPrintUtils.string_to_messagetext (text);
         switch (messagetext) {
             case Greeter.FPrintUtils.MessageText.FPRINT_TIMEOUT:
@@ -243,9 +231,9 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
     }
 
-    private void show_prompt (string text, LightDM.PromptType type = LightDM.PromptType.QUESTION) {
+    private void show_prompt (string text, Greeter.PromptType type = Greeter.PromptType.QUESTION) {
         if (current_card is ManualCard) {
-            if (type == LightDM.PromptType.SECRET) {
+            if (type == Greeter.PromptType.SECRET) {
                 ((ManualCard) current_card).ask_password ();
             } else {
                 ((ManualCard) current_card).wrong_username ();
@@ -260,14 +248,14 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             gsettings.set_string ("last-user", user_card.user.user_name);
         }
 
-        if (lightdm_greeter.is_authenticated) {
+        if (greetd_client.is_authenticated) {
             try {
                 unowned var session = application.get_action_state ("select-session").get_string ();
 
                 // If the greeter is running on the install medium, check if the Installer has signalled
                 // that it wants the greeter to launch the live (demo) session by means of touching a file
                 if (installer_mode) {
-                    var demo_mode_file = File.new_for_path ("/var/lib/lightdm/demo-mode");
+                    var demo_mode_file = File.new_for_path ("/var/lib/oculus-greeter/demo-mode");
                     if (demo_mode_file.query_exists ()) {
                         demo_mode_file.@delete ();
                         session = "pantheon-wayland";
@@ -277,7 +265,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
                 }
 
                 gsettings.set_string ("last-session-type", session);
-                lightdm_greeter.start_session_sync (session);
+                greetd_client.start_session_sync (session);
 
                 return;
             } catch (Error e) {
@@ -295,7 +283,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
         if (user_card != null) {
             try {
-                lightdm_greeter.authenticate (user_card.user.user_name);
+                greetd_client.authenticate (user_card.user.user_name);
             } catch (Error e) {
                 critical (e.message);
             }
@@ -319,8 +307,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
             datetime_revealer.reveal_child = true;
 
-            unowned string? select_user = lightdm_greeter.select_user_hint;
-            var user_to_select = select_user != null ? select_user : gsettings.get_string ("last-user");
+            var user_to_select = gsettings.get_string ("last-user");
 
             bool user_selected = false;
             user_cards.head.foreach ((card) => {
@@ -411,9 +398,9 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void cancel_authentication () {
-        if (lightdm_greeter.in_authentication) {
+        if (greetd_client.in_authentication) {
             try {
-                lightdm_greeter.cancel_authentication ();
+                greetd_client.cancel_authentication ();
             } catch (Error e) {
                 critical (e.message);
             }
@@ -424,7 +411,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         cancel_authentication ();
 
         try {
-            lightdm_greeter.authenticate (username);
+            greetd_client.authenticate (username);
         } catch (Error e) {
             critical (e.message);
         }
@@ -432,7 +419,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
     private void do_connect (string credential) {
         try {
-            lightdm_greeter.respond (credential);
+            greetd_client.respond (credential);
         } catch (Error e) {
             critical (e.message);
         }

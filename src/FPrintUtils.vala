@@ -28,14 +28,14 @@ namespace Greeter.FPrintUtils {
 
     public MessageText string_to_messagetext (string text) {
         // Ideally this would query PAM and ask which module is currently active,
-        // but since we're running through LightDM we don't have that ability.
+        // but since we're running through greetd we don't have that ability.
         // There should at be a state machine to transition to and from the 
         // active module depending on the messages received. But, this is can go
         // wrong quickly. 
         // The reason why this is needed is, for example, we can get the "An
         // unknown error occurred" message from pam_fprintd, but we can get it 
         // from some other random module as well. You never know.
-        // Maybe it's worth adding some LightDM/PAM functionality for this? 
+        // Maybe it's worth adding some greetd/PAM functionality for this? 
         // The PAM "feature" which makes it all tricky is that modules can send 
         // arbitrary messages to the stream and it's hard to analyze or keep track
         // of them programmatically. 

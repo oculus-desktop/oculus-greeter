@@ -7,7 +7,7 @@
 
 public class Greeter.UserCard : Greeter.BaseCard {
     /**
-     * We use Act.User instead of LightDM.User because lightdm is unmaintained
+     * We use Act.User because greetd has no user list
      * and lacks some fields from Act.User such as `password_mode`.
      */
     public Act.User user { get; construct; }
@@ -187,7 +187,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
             return "";
         }
 
-        var path = Path.build_filename ("/", "var", "lib", "lightdm-data", user.user_name, "wallpaper");
+        var path = Path.build_filename ("/", "var", "lib", "oculus-greeter", "wallpaper", user.user_name);
         if (FileUtils.test (path, EXISTS) && FileUtils.test (path, IS_REGULAR)) {
             return path;
         }

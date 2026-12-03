@@ -11,8 +11,6 @@ install_data(
 desktop_in = configure_file (
     input: meson.project_name() + '.desktop.in',
     output: meson.project_name() + '.desktop',
-    install: true,
-    install_dir: join_paths(get_option('datadir'), 'xgreeters'),
     configuration: conf_data
 )
 
@@ -27,12 +25,13 @@ i18n.merge_file(
 
 install_data(
     meson.project_name() + '.conf',
-    install_dir: join_paths(get_option('sysconfdir'), 'lightdm')
+    install_dir: join_paths(get_option('datadir'), meson.project_name())
 )
 
+# Example greetd config; the OS image ships its own /etc/greetd/config.toml
 install_data(
-    '40-' + meson.project_name() + '.conf',
-    install_dir: join_paths(get_option('datadir'), 'lightdm', 'lightdm.conf.d')
+    'greetd-config.toml',
+    install_dir: join_paths(get_option('datadir'), meson.project_name())
 )
 
 test (
