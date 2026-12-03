@@ -90,11 +90,27 @@ public class Greeter.Application : Gtk.Application {
 
         unowned var sessions = greetd_client.get_sessions ();
 
+        // A saved session may no longer be installed (e.g. an image update removed it); starting an
+        // unknown session would fail every login, so only honour it if it is still in the list.
         var selected_session = "";
-        if (settings.get_string ("last-session-type") != "") {
-            selected_session = settings.get_string ("last-session-type");
-        } else if (sessions.length () > 0) {
+        var saved_session = settings.get_string ("last-session-type");
+        foreach (unowned var s in sessions) {
+            if (saved_session != "" && s.key == saved_session) {
+                selected_session = saved_session;
+                break;
+            }
+        }
+
+        if (selected_session == "" && sessions.length () > 0) {
+            // The directory read order is arbitrary; do not let another installed desktop session
+            // win by accident. Prefer Pantheon, otherwise the first one found.
             selected_session = sessions.first ().data.key;
+            foreach (unowned var s in sessions) {
+                if (s.key == "pantheon-wayland") {
+                    selected_session = s.key;
+                    break;
+                }
+            }
         }
 
         var select_session_action = new GLib.SimpleAction.stateful ("select-session", GLib.VariantType.STRING, selected_session);
