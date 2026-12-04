@@ -21,9 +21,11 @@ public class Greeter.SessionInfo : GLib.Object {
     public string key { get; construct; }
     public string name { get; construct; }
     public string[] argv { get; construct; }
+    // DesktopNames from the session file, joined with ':' (what a display manager exports as XDG_CURRENT_DESKTOP)
+    public string desktop_names { get; construct; }
 
-    public SessionInfo (string key, string name, string[] argv) {
-        Object (key: key, name: name, argv: argv);
+    public SessionInfo (string key, string name, string[] argv, string desktop_names = "") {
+        Object (key: key, name: name, argv: argv, desktop_names: desktop_names);
     }
 }
 
@@ -61,6 +63,14 @@ public class Greeter.GreetdClient : GLib.Object {
 
     public unowned GLib.List<Greeter.SessionInfo> get_sessions () {
         return sessions;
+    }
+
+    private static string read_desktop_names (GLib.KeyFile keyfile) {
+        try {
+            return string.joinv (":", keyfile.get_string_list ("Desktop Entry", "DesktopNames"));
+        } catch (Error e) {
+            return "";
+        }
     }
 
     private void load_sessions () {
@@ -104,7 +114,8 @@ public class Greeter.GreetdClient : GLib.Object {
                         sessions.append (new Greeter.SessionInfo (
                             name.substring (0, name.length - ".desktop".length),
                             keyfile.get_locale_string ("Desktop Entry", "Name"),
-                            argv
+                            argv,
+                            read_desktop_names (keyfile)
                         ));
                     } catch (Error e) {
                         warning ("Invalid session %s: %s", name, e.message);
@@ -262,6 +273,11 @@ public class Greeter.GreetdClient : GLib.Object {
 
         var env = new Json.Array ();
         env.add_string_element ("XDG_SESSION_TYPE=wayland");
+        // Session files declare DesktopNames; display managers export it as XDG_CURRENT_DESKTOP. Without it
+        // Pantheon apps (System Settings checks for exactly "Pantheon") refuse to start.
+        if (session.desktop_names != "") {
+            env.add_string_element ("XDG_CURRENT_DESKTOP=%s".printf (session.desktop_names));
+        }
         // logind session metadata (pam_systemd reads these from the PAM environment): Pantheon sessions are all "pantheon"
         env.add_string_element ("XDG_SESSION_DESKTOP=%s".printf (key.has_prefix ("pantheon") ? "pantheon" : key));
 
