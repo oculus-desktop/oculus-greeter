@@ -15,7 +15,6 @@ private interface Greeter.LogindSession : GLib.Object {
 [DBus (name = "org.freedesktop.login1.Manager")]
 private interface Greeter.LogindManager : GLib.Object {
     public abstract GLib.ObjectPath get_session (string session_id) throws GLib.Error;
-    public abstract (string, uint32, string, string, GLib.ObjectPath)[] list_sessions () throws GLib.Error;
 }
 
 public class Greeter.LockClient : Greeter.GreetdClient {
@@ -64,10 +63,18 @@ public class Greeter.LockClient : Greeter.GreetdClient {
             // carry XDG_SESSION_ID, and /org/freedesktop/login1/session/self does not resolve for processes
             // outside a login session, so pick the user's own seat session (the graphical one) instead.
             unowned var user_name = GLib.Environment.get_user_name ();
-            foreach (var entry in manager.list_sessions ()) {
-                // (id, uid, user, seat, object path); sessions without a seat are ssh/manager sessions
-                if (entry.item2 == user_name && entry.item3 != "") {
-                    path = entry.item4;
+            var connection = GLib.Bus.get_sync (GLib.BusType.SYSTEM);
+            var reply = connection.call_sync (
+                "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+                "ListSessions", null, new GLib.VariantType ("(a(susso))"), GLib.DBusCallFlags.NONE, -1
+            );
+
+            // Entries are (id, uid, user, seat, object path); sessions without a seat are ssh/manager sessions
+            var sessions = reply.get_child_value (0);
+            for (size_t i = 0; i < sessions.n_children (); i++) {
+                var entry = sessions.get_child_value (i);
+                if (entry.get_child_value (2).get_string () == user_name && entry.get_child_value (3).get_string () != "") {
+                    path = new GLib.ObjectPath (entry.get_child_value (4).get_string ());
                     break;
                 }
             }
