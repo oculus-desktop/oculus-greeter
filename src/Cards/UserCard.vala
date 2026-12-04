@@ -202,7 +202,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
             return path;
         }
 
-        return "/usr/share/backgrounds/elementaryos-default";
+        return "/usr/share/backgrounds/oculus/default.png";
     }
 
     private void set_background_image () {
@@ -232,7 +232,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
 
             background_picture.paintable = (Gdk.Texture.for_pixbuf (pixbuf));
         } else {
-            background_picture.set_filename ("/usr/share/backgrounds/elementaryos-default");
+            background_picture.set_filename ("/usr/share/backgrounds/oculus/default.png");
         }
 
         var clamp = new Adw.Clamp () {
