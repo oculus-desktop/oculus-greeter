@@ -15,6 +15,7 @@ private interface Greeter.LogindSession : GLib.Object {
 [DBus (name = "org.freedesktop.login1.Manager")]
 private interface Greeter.LogindManager : GLib.Object {
     public abstract GLib.ObjectPath get_session (string session_id) throws GLib.Error;
+    public abstract (string, uint32, string, string, GLib.ObjectPath)[] list_sessions () throws GLib.Error;
 }
 
 public class Greeter.LockClient : Greeter.GreetdClient {
@@ -55,11 +56,25 @@ public class Greeter.LockClient : Greeter.GreetdClient {
             GLib.BusType.SYSTEM, "org.freedesktop.login1", "/org/freedesktop/login1"
         );
 
-        GLib.ObjectPath path;
+        GLib.ObjectPath? path = null;
         if (session_id != null) {
             path = manager.get_session (session_id);
         } else {
-            path = new GLib.ObjectPath ("/org/freedesktop/login1/session/self");
+            // The lock greeter is started by the systemd user manager (gala@wayland.service), which does not
+            // carry XDG_SESSION_ID, and /org/freedesktop/login1/session/self does not resolve for processes
+            // outside a login session, so pick the user's own seat session (the graphical one) instead.
+            unowned var user_name = GLib.Environment.get_user_name ();
+            foreach (var entry in manager.list_sessions ()) {
+                // (id, uid, user, seat, object path); sessions without a seat are ssh/manager sessions
+                if (entry.item2 == user_name && entry.item3 != "") {
+                    path = entry.item4;
+                    break;
+                }
+            }
+
+            if (path == null) {
+                throw new GLib.IOError.NOT_FOUND ("No graphical logind session found for this user");
+            }
         }
 
         var session = GLib.Bus.get_proxy_sync<Greeter.LogindSession> (
