@@ -217,7 +217,13 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
     }
 
+    private string? last_error_message = null;
+
     private void show_message (string text, Greeter.MessageType type) {
+        if (type == Greeter.MessageType.ERROR) {
+            last_error_message = text;
+        }
+
         var messagetext = Greeter.FPrintUtils.string_to_messagetext (text);
         switch (messagetext) {
             case Greeter.FPrintUtils.MessageText.FPRINT_TIMEOUT:
@@ -297,6 +303,12 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             }
         }
 
+        if (Greeter.Application.lock_mode && user_card != null) {
+            // Locking has no greetd conversation, so say why the unlock failed
+            user_card.show_error (last_error_message ?? _("Incorrect password"));
+        }
+
+        last_error_message = null;
         current_card.wrong_credentials ();
 
         carousel.interactive = true;

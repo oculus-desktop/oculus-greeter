@@ -21,6 +21,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
     private Gtk.Stack login_stack;
     private Greeter.PasswordEntry password_entry;
     private Gtk.Box main_box;
+    private Gtk.Label error_label;
 
     private Greeter.SessionButton password_session_button;
     private Greeter.SessionButton login_button_session_button;
@@ -65,6 +66,15 @@ public class Greeter.UserCard : Greeter.BaseCard {
         var password_box = new Gtk.Box (VERTICAL, 6);
         password_box.append (password_hbox);
         password_box.append (new Greeter.CapsLockRevealer ());
+
+        error_label = new Gtk.Label ("") {
+            visible = false,
+            wrap = true,
+            max_width_chars = 30,
+            margin_top = 6
+        };
+        error_label.add_css_class (Granite.CssClass.ERROR);
+        password_box.append (error_label);
 
         var login_button = new Gtk.Button.with_label (_("Log In"));
         login_button.add_css_class (Granite.CssClass.SUGGESTED);
@@ -318,6 +328,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
     }
 
     private void on_login () {
+        show_error (null);
         if (connecting) {
             return;
         }
@@ -493,6 +504,11 @@ public class Greeter.UserCard : Greeter.BaseCard {
     public override void on_deselected () {
         form_revealer.reveal_child = false;
         main_box.add_css_class ("collapsed");
+    }
+
+    public void show_error (string? text) {
+        error_label.label = text ?? "";
+        error_label.visible = text != null && text != "";
     }
 
     public override void wrong_credentials () {

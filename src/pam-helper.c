@@ -126,11 +126,19 @@ worker (gpointer data)
     gboolean ok = FALSE;
 
     if (rc == PAM_SUCCESS) {
+        /* Unlocking only has to prove that the person at the keyboard knows the password of the
+         * user who owns this already-running session. Account management (password expiry,
+         * nologin, access times, ...) is enforced when the session is created, like other screen
+         * lockers (swaylock, gtklock) do, and running it here as an unprivileged user only adds
+         * ways to fail to unlock. */
         rc = pam_authenticate (h, 0);
-        if (rc == PAM_SUCCESS) {
-            rc = pam_acct_mgmt (h, 0);
-        }
         ok = (rc == PAM_SUCCESS);
+        if (!ok) {
+            g_message ("pam_authenticate (%s) failed: %s", job->service, pam_strerror (h, rc));
+            if (rc != PAM_AUTH_ERR && rc != PAM_MAXTRIES) {
+                post_message (job, pam_strerror (h, rc), 3);
+            }
+        }
         pam_end (h, rc);
     }
 
