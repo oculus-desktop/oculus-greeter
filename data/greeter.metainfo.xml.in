@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2019-2023 elementary, Inc. <contact@elementary.io> -->
 <component>
-  <id>io.elementary.greeter</id>
-  <translation type="gettext">io.elementary.greeter</translation>
+  <id>com.oculusdesktop.greeter</id>
+  <translation type="gettext">com.oculusdesktop.greeter</translation>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0+</project_license>
 
@@ -22,7 +22,7 @@
   </screenshots>
 
   <provides>
-    <binary>io.elementary.greeter</binary>
+    <binary>com.oculusdesktop.greeter</binary>
   </provides>
 
   <url type="bugtracker">https://github.com/oculus-desktop/os-image/issues</url>
@@ -35,6 +35,11 @@
   <project_group>Oculus Desktop</project_group>
 
   <releases>
+    <release version="27.0" date="2026-12-05" urgency="medium">
+      <description>
+        <p>Part of Oculus Desktop 27.0.</p>
+      </description>
+    </release>
     <release version="8.1.2" date="2026-01-06" urgency="medium">
       <description>
         <p>Minor updates:</p>
@@ -70,8 +75,8 @@
       </description>
       <issues>
         <issue>Can not select a different session only with keyboard</issue>
-        <issue>Background setting in io.elementary.greeter.conf not being honored</issue>
-        <issue>default-wallpaper in io.elementary.greeter.conf is not used as fallback background</issue>
+        <issue>Background setting in com.oculusdesktop.greeter.conf not being honored</issue>
+        <issue>default-wallpaper in com.oculusdesktop.greeter.conf is not used as fallback background</issue>
         <issue>Manual login design is confusing</issue>
         <issue>Cannot type Username in Manual Login when users are hidden</issue>
         <issue>Pantheon greeter (login screen and lock screen) does not follow the dark visual style</issue>

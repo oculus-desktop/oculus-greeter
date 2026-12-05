@@ -316,7 +316,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
     private async void load_users () requires (Act.UserManager.get_default ().is_loaded) {
         // Check if the installer is installed
-        var installer_desktop = new DesktopAppInfo ("io.elementary.installer.desktop");
+        var installer_desktop = new DesktopAppInfo ("com.oculusdesktop.installer.desktop");
         if (installer_desktop != null) {
             installer_mode = true;
         }
@@ -358,7 +358,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             /* We're not certain that scaling factor will change, but try to wait for GSD in case it does */
             Timeout.add (500, () => {
                 try {
-                    var initial_setup = AppInfo.create_from_commandline ("io.elementary.initial-setup", null, GLib.AppInfoCreateFlags.NONE);
+                    var initial_setup = AppInfo.create_from_commandline ("com.oculusdesktop.initial-setup", null, GLib.AppInfoCreateFlags.NONE);
                     initial_setup.launch (null, null);
                 } catch (Error e) {
                     string error_text = _("Unable to Launch Initial Setup");

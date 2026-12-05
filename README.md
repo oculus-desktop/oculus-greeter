@@ -35,5 +35,5 @@ To install, use `ninja install`
 
 This fork talks to greetd (`$GREETD_SOCK`). To test, run it under greetd on a spare VT with the
 example config in `data/greetd-config.toml`; sessions are read from `/usr/share/wayland-sessions`
-(override with `GREETD_SESSION_DIRS`). Greeter policy lives in `io.elementary.greeter.conf`
+(override with `GREETD_SESSION_DIRS`). Greeter policy lives in `com.oculusdesktop.greeter.conf`
 (`show-manual-login`, `hide-users`, `activate-numlock`).

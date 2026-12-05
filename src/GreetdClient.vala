@@ -37,7 +37,7 @@ public class Greeter.GreetdClient : GLib.Object {
     public bool is_authenticated { get; protected set; default = false; }
     public bool in_authentication { get; protected set; default = false; }
 
-    // Greeter-side policy, read from io.elementary.greeter.conf ([greeter] section)
+    // Greeter-side policy, read from com.oculusdesktop.greeter.conf ([greeter] section)
     public bool show_manual_login_hint { get; private set; default = false; }
     public bool hide_users_hint { get; private set; default = false; }
 

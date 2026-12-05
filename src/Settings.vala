@@ -22,7 +22,7 @@ public class Greeter.Settings : GLib.Object {
     construct {
         settings = new GLib.KeyFile ();
         try {
-            var greeter_conf_file = GLib.Path.build_filename (Constants.CONF_DIR, "io.elementary.greeter.conf");
+            var greeter_conf_file = GLib.Path.build_filename (Constants.CONF_DIR, "com.oculusdesktop.greeter.conf");
             settings.load_from_file (greeter_conf_file, GLib.KeyFileFlags.NONE);
         } catch (Error e) {
             critical (e.message);

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/io/elementary/greeter">
+  <gresource prefix="/com/oculusdesktop/greeter">
     <file compressed="true">Application.css</file>
   </gresource>
-  <gresource prefix="/io/elementary/greeter/icons">
+  <gresource prefix="/com/oculusdesktop/greeter/icons">
     <file alias="/symbolic/fingerprint.svg" compressed="true">fingerprint.svg</file>
   </gresource>
 </gresources>

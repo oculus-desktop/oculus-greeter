@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Pantheon Greeter
 Comment=Pantheon Greeter
-Icon=io.elementary.greeter.settings
+Icon=com.oculusdesktop.greeter.settings
 Exec=env GALA_SESSION_TYPE=greeter XDG_CURRENT_DESKTOP=Pantheon gala --wayland
 Type=Application
 NoDisplay=true

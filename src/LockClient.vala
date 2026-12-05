@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Oculus Desktop: replaces the greetd conversation when the greeter runs as an
- * in-session lock screen (io.elementary.greeter --lock). Authenticates the current
+ * in-session lock screen (com.oculusdesktop.greeter --lock). Authenticates the current
  * user through the pantheon-screenlock PAM service and unlocks the logind session.
  */
 

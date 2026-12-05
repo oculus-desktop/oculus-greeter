@@ -29,7 +29,7 @@ public class Greeter.Application : Gtk.Application {
 
     public Application () {
         Object (
-            application_id: "io.elementary.greeter",
+            application_id: "com.oculusdesktop.greeter",
             flags: ApplicationFlags.FLAGS_NONE
         );
     }
@@ -77,7 +77,7 @@ public class Greeter.Application : Gtk.Application {
 
         var greeter_conf = new GLib.KeyFile ();
         try {
-            greeter_conf.load_from_file (GLib.Path.build_filename (Constants.CONF_DIR, "io.elementary.greeter.conf"), GLib.KeyFileFlags.NONE);
+            greeter_conf.load_from_file (GLib.Path.build_filename (Constants.CONF_DIR, "com.oculusdesktop.greeter.conf"), GLib.KeyFileFlags.NONE);
         } catch (Error e) {
             critical (e.message);
         }
