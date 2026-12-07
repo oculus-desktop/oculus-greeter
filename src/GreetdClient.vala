@@ -4,7 +4,7 @@
  *
  * Minimal greetd IPC client (https://man.sr.ht/~kennylevinsen/greetd/):
  * 4-byte native-endian length prefix followed by a JSON payload over $GREETD_SOCK.
- * Replaces LightDM.Greeter. API is intentionally close to it to keep MainWindow small.
+ * The API is kept small and signal based so MainWindow stays small.
  */
 
 public enum Greeter.MessageType {

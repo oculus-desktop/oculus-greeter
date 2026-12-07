@@ -23,7 +23,6 @@ jobs:
             mutter_pkg: libmutter-14-dev
           - version: development-target
             mutter_pkg: libmutter-18-dev
-            lightdm_vala: lightdm-vala
     container:
       image: ghcr.io/elementary/docker:${{ matrix.version }}
 
@@ -32,7 +31,7 @@ jobs:
     - name: Install Dependencies
       run: |
         apt update
-        apt install -y desktop-file-utils libaccountsservice-dev libgdk-pixbuf-2.0-dev libgnome-desktop-3-dev libgranite-7-dev libgtk-4-dev libadwaita-1-dev libjson-glib-dev  ${{ matrix.mutter_pkg }} libsoup-3.0-dev ${{ matrix.lightdm_vala }} meson valac
+        apt install -y desktop-file-utils libaccountsservice-dev libgdk-pixbuf-2.0-dev libgnome-desktop-3-dev libgranite-7-dev libgtk-4-dev libadwaita-1-dev libjson-glib-dev  ${{ matrix.mutter_pkg }} libsoup-3.0-dev meson valac
     - name: Build
       env:
         DESTDIR: out
