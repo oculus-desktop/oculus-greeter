@@ -237,8 +237,31 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
     }
 
+    // A wrong password needs no words: the card shakes, as on elementary OS. Other reasons are worth reading.
+    private string? take_error_message () {
+        var message = last_error_message;
+        last_error_message = null;
+
+        // What systemd-homed says for a plain wrong password
+        if (message != null && message.has_prefix ("Password incorrect")) {
+            return null;
+        }
+
+        return message;
+    }
+
     private void show_prompt (string text, Greeter.PromptType type = Greeter.PromptType.QUESTION) {
-        if (current_card is ManualCard) {
+        if (greetd_client.was_answered) {
+            // systemd-homed asks again instead of failing. The next answer goes to this prompt.
+            var user_card = current_card as Greeter.UserCard;
+            var message = take_error_message ();
+            if (user_card != null && message != null) {
+                user_card.show_error (message);
+            }
+
+            current_card.wrong_credentials ();
+            carousel.interactive = true;
+        } else if (current_card is ManualCard) {
             if (type == Greeter.PromptType.SECRET) {
                 ((ManualCard) current_card).ask_password ();
             } else {
@@ -295,7 +318,11 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             }
         }
 
-        if (user_card != null) {
+        // Start over so that the password can be tried again, but only if this attempt got as far as asking for it.
+        // An attempt refused outright would be refused again, and calls us before authenticate () returns.
+        var was_prompted = greetd_client.was_prompted;
+        var message = take_error_message ();
+        if (user_card != null && was_prompted) {
             try {
                 greetd_client.authenticate (user_card.user.user_name);
             } catch (Error e) {
@@ -303,12 +330,15 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             }
         }
 
-        if (Greeter.Application.lock_mode && user_card != null) {
-            // Locking has no greetd conversation, so say why the unlock failed
-            user_card.show_error (last_error_message ?? _("Incorrect password"));
+        if (user_card != null) {
+            if (!was_prompted) {
+                // Shaking alone would suggest a typing mistake
+                user_card.show_error (message ?? _("Unable to Log In"));
+            } else if (message != null) {
+                user_card.show_error (message);
+            }
         }
 
-        last_error_message = null;
         current_card.wrong_credentials ();
 
         carousel.interactive = true;
@@ -444,6 +474,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             }
         }
 
+        user_card.show_error (null);
         user_card.on_selected ();
     }
 
@@ -468,13 +499,23 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void do_connect (string credential) {
+        // Before the reply is handled: a failed attempt makes the carousel interactive again
+        carousel.interactive = false;
+
         try {
+            // The attempt started when the card was selected may have been refused: try again now
+            var user_card = current_card as Greeter.UserCard;
+            if (user_card != null && !greetd_client.in_authentication) {
+                greetd_client.authenticate (user_card.user.user_name);
+                if (!greetd_client.in_authentication) {
+                    return;
+                }
+            }
+
             greetd_client.respond (credential);
         } catch (Error e) {
             critical (e.message);
         }
-
-        carousel.interactive = false;
     }
 
     private void go_previous () {

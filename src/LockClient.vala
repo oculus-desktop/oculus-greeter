@@ -32,10 +32,13 @@ public class Greeter.LockClient : Greeter.GreetdClient {
 
         is_authenticated = false;
         in_authentication = true;
+        was_prompted = false;
+        was_answered = false;
         GreeterPam.start (PAM_SERVICE, username, on_pam_message, on_pam_done);
     }
 
     public override void respond (string response) throws GLib.Error {
+        was_answered = true;
         GreeterPam.respond (response);
     }
 
