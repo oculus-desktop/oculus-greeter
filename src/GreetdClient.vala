@@ -36,6 +36,10 @@ public class Greeter.GreetdClient : GLib.Object {
 
     public bool is_authenticated { get; protected set; default = false; }
     public bool in_authentication { get; protected set; default = false; }
+    // Whether the current attempt got as far as asking the user for something
+    public bool was_prompted { get; protected set; default = false; }
+    // Whether the user's answer has been sent: being asked again after that means it was not accepted
+    public bool was_answered { get; protected set; default = false; }
 
     // Greeter-side policy, read from com.oculusdesktop.greeter.conf ([greeter] section)
     public bool show_manual_login_hint { get; private set; default = false; }
@@ -58,6 +62,7 @@ public class Greeter.GreetdClient : GLib.Object {
             }
         }
 
+        show_prompt.connect (() => was_prompted = true);
         load_sessions ();
     }
 
@@ -184,6 +189,8 @@ public class Greeter.GreetdClient : GLib.Object {
 
         is_authenticated = false;
         in_authentication = true;
+        was_prompted = false;
+        was_answered = false;
 
         var req = new_request ("create_session");
         req.set_string_member ("username", username);
@@ -193,6 +200,7 @@ public class Greeter.GreetdClient : GLib.Object {
     public virtual void respond (string response) throws GLib.Error {
         var req = new_request ("post_auth_message_response");
         req.set_string_member ("response", response);
+        was_answered = true;
         handle_response (request (req));
     }
 
