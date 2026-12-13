@@ -365,7 +365,13 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
 
         if (users_list.length () > 0) {
+            var previous_cards = user_cards.length;
             users_list.foreach (add_card);
+
+            // user_added also fires for users that are not shown; leave the selection and focus alone
+            if (previous_cards > 0 && user_cards.length == previous_cards) {
+                return;
+            }
 
             datetime_revealer.reveal_child = true;
 
@@ -411,6 +417,13 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
     }
 
     private void add_card (Act.User user) {
+        // Every user_added reloads the whole list
+        foreach (unowned var card in user_cards.head) {
+            if (card.user.uid == user.uid) {
+                return;
+            }
+        }
+
         var user_card = new Greeter.UserCard (user);
 
         var click_gesture = new Gtk.GestureClick ();
