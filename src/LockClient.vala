@@ -19,6 +19,8 @@ private interface Greeter.LogindManager : GLib.Object {
 
 public class Greeter.LockClient : Greeter.GreetdClient {
     private const string PAM_SERVICE = "pantheon-screenlock";
+    // Oculus Desktop: without PIN sign-in, for a lock screen an RDP client can type into
+    private const string PAM_SERVICE_REMOTE = "pantheon-screenlock-remote";
 
     private static unowned LockClient? instance = null;
 
@@ -34,7 +36,24 @@ public class Greeter.LockClient : Greeter.GreetdClient {
         in_authentication = true;
         was_prompted = false;
         was_answered = false;
-        GreeterPam.start (PAM_SERVICE, username, on_pam_message, on_pam_done);
+        GreeterPam.start (
+            remote_client_connected () ? PAM_SERVICE_REMOTE : PAM_SERVICE, username, on_pam_message, on_pam_done
+        );
+    }
+
+    private static bool remote_client_connected () {
+        try {
+            var bus = GLib.Bus.get_sync (GLib.BusType.SESSION);
+            var reply = bus.call_sync (
+                "com.oculusdesktop.gala", "/com/oculusdesktop/gala/RemoteAccess", "com.oculusdesktop.gala.RemoteAccess",
+                "GetRemoteDesktopClient", null, new GLib.VariantType ("(b)"), GLib.DBusCallFlags.NONE, 2000
+            );
+            return reply.get_child_value (0).get_boolean ();
+        } catch (GLib.Error e) {
+            // A compositor without the interface cannot have an RDP client to tell us about
+            debug ("Could not ask about remote clients: %s", e.message);
+            return false;
+        }
     }
 
     public override void respond (string response) throws GLib.Error {
