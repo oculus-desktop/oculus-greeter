@@ -185,6 +185,34 @@ public class Greeter.UserCard : Greeter.BaseCard {
         add_controller (focus_controller);
 
         connect_to_dbus_interfaces ();
+        offer_pin.begin ();
+    }
+
+    // Oculus Desktop: say so when the password field also takes this account's PIN (see oculus-desktop/oculus-keyring)
+    private async void offer_pin () {
+        try {
+            var client = new SocketClient ();
+            var connection = yield client.connect_async (new UnixSocketAddress ("/run/oculus-pin.sock"), null);
+
+            var request = new ByteArray ();
+            request.append ("status".data);
+            request.append ({ 0 });
+            request.append (user.user_name.data);
+            yield connection.output_stream.write_all_async (request.data, Priority.DEFAULT, null, null);
+            connection.socket.shutdown (false, true);
+
+            var reply = new uint8[16];
+            size_t length;
+            yield connection.input_stream.read_all_async (reply, Priority.DEFAULT, null, out length);
+
+            // "ok", then whether PINs are available and whether this account has one, NUL separated
+            if (length == "ok yes yes".length && ((string) reply[7:length]) == "yes") {
+                password_entry.tooltip_text = _("Password or PIN");
+                password_entry.placeholder_text = _("Password or PIN");
+            }
+        } catch (Error e) {
+            debug ("PIN sign-in is not available: %s", e.message);
+        }
     }
 
     private void set_check_style () {
