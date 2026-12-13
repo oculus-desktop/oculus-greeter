@@ -41,7 +41,7 @@ public class Greeter.LockClient : Greeter.GreetdClient {
         );
     }
 
-    private static bool remote_client_connected () {
+    public static bool remote_client_connected () {
         try {
             var bus = GLib.Bus.get_sync (GLib.BusType.SESSION);
             var reply = bus.call_sync (

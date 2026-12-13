@@ -190,6 +190,13 @@ public class Greeter.UserCard : Greeter.BaseCard {
 
     // Oculus Desktop: say so when the password field also takes this account's PIN (see oculus-desktop/oculus-keyring)
     private async void offer_pin () {
+        // A PIN is not accepted while a remote desktop client is connected, so do not ask for one then
+        if (Greeter.LockClient.remote_client_connected ()) {
+            password_entry.tooltip_text = _("Password");
+            password_entry.placeholder_text = _("Password");
+            return;
+        }
+
         try {
             var client = new SocketClient ();
             var connection = yield client.connect_async (new UnixSocketAddress ("/run/oculus-pin.sock"), null);
