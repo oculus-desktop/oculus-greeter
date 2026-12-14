@@ -22,6 +22,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
     private Greeter.PasswordEntry password_entry;
     private Gtk.Box main_box;
     private Gtk.Label error_label;
+    private Greeter.ScreenTime screen_time;
 
     private Greeter.SessionButton password_session_button;
     private Greeter.SessionButton login_button_session_button;
@@ -75,6 +76,11 @@ public class Greeter.UserCard : Greeter.BaseCard {
         };
         error_label.add_css_class (Granite.CssClass.ERROR);
         password_box.append (error_label);
+
+        screen_time = new Greeter.ScreenTime (user.user_name);
+        screen_time.out_of_time.connect ((reason) => show_error (reason));
+        screen_time.time_given.connect (() => show_error (null));
+        password_box.append (screen_time);
 
         var login_button = new Gtk.Button.with_label (_("Log In"));
         login_button.add_css_class (Granite.CssClass.SUGGESTED);
@@ -534,9 +540,11 @@ public class Greeter.UserCard : Greeter.BaseCard {
         grab_focus ();
 
         start_authentication (user.user_name);
+        screen_time.start ();
     }
 
     public override void on_deselected () {
+        screen_time.stop ();
         form_revealer.reveal_child = false;
         main_box.add_css_class ("collapsed");
     }

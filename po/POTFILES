@@ -11,4 +11,5 @@ src/MainWindow.vala
 src/Widgets/CapsLockRevealer.vala
 src/Widgets/DateTimeWidget.vala
 src/Widgets/PasswordEntry.vala
+src/Widgets/ScreenTime.vala
 src/Widgets/SessionButton.vala

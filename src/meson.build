@@ -32,6 +32,7 @@ executable(
     'Widgets/CapsLockRevealer.vala',
     'Widgets/DateTimeWidget.vala',
     'Widgets/PasswordEntry.vala',
+    'Widgets/ScreenTime.vala',
     'Widgets/SessionButton.vala',
     config_header,
     dependencies: [ accountsservice_dep, gobject_dep, glib_dep, gdk_wl_dep, gtk_dep, granite_dep, adw_dep, json_dep, m_dep, pam_dep, pantheon_desktop_shell_dep, wl_client_dep ],
