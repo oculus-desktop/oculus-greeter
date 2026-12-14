@@ -75,9 +75,11 @@ conv (int n, const struct pam_message **msgs, struct pam_response **resps, void 
             case PAM_PROMPT_ECHO_OFF:
             case PAM_PROMPT_ECHO_ON:
                 g_mutex_lock (&lock);
-                have_response = FALSE;
-                g_clear_pointer (&pending_response, g_free);
-                post_message (job, msgs[i]->msg, msgs[i]->msg_style == PAM_PROMPT_ECHO_OFF ? 0 : 1);
+                /* The answer can be here first: an attempt started on Enter is given the password
+                 * at once. Then there is nothing to ask. */
+                if (!have_response) {
+                    post_message (job, msgs[i]->msg, msgs[i]->msg_style == PAM_PROMPT_ECHO_OFF ? 0 : 1);
+                }
                 while (!have_response && !cancelled) {
                     g_cond_wait (&cond, &lock);
                 }
@@ -89,6 +91,7 @@ conv (int n, const struct pam_message **msgs, struct pam_response **resps, void 
 
                 r[i].resp = strdup (pending_response != NULL ? pending_response : "");
                 g_clear_pointer (&pending_response, g_free);
+                have_response = FALSE;
                 g_mutex_unlock (&lock);
                 break;
             case PAM_TEXT_INFO:
@@ -169,6 +172,7 @@ greeter_pam_start (const char *service, const char *user, GreeterPamMessageFunc 
     running = TRUE;
     cancelled = FALSE;
     have_response = FALSE;
+    g_clear_pointer (&pending_response, g_free);
     g_mutex_unlock (&lock);
 
     Job *job = g_new0 (Job, 1);
