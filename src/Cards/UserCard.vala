@@ -23,6 +23,8 @@ public class Greeter.UserCard : Greeter.BaseCard {
     private Gtk.Box main_box;
     private Gtk.Label error_label;
     private Greeter.ScreenTime screen_time;
+    private Greeter.MigrationView migration_view;
+    private bool showing_migration = false;
 
     private Greeter.SessionButton password_session_button;
     private Greeter.SessionButton login_button_session_button;
@@ -111,6 +113,17 @@ public class Greeter.UserCard : Greeter.BaseCard {
         login_stack.add_named (password_box, "password");
         login_stack.add_named (login_button, "button");
         login_stack.add_named (disabled_box, "disabled");
+        migration_view = new Greeter.MigrationView ();
+        migration_view.answered.connect ((answer) => migration_answered (answer));
+        migration_view.dismissed.connect (() => {
+            showing_migration = false;
+            update_is_locked_ui ();
+            password_entry.grab_focus ();
+        });
+        login_stack.add_named (migration_view, "migrating");
+        // The card is only as tall as the page it shows
+        login_stack.vhomogeneous = false;
+        login_stack.interpolate_size = true;
 
         form_revealer = new Gtk.Revealer () {
             margin_bottom = 12,
@@ -342,6 +355,11 @@ public class Greeter.UserCard : Greeter.BaseCard {
         // for some reason `user.bind_property ("locked", ...)` doesn't work when creating a new user
         username_label.sensitive = !user.locked;
 
+        // Checking the password changes the account, which must not bring the password box back over the migration
+        if (showing_migration) {
+            return;
+        }
+
         if (user.locked) {
             login_stack.visible_child_name = "disabled";
         } else if (need_password) {
@@ -554,7 +572,30 @@ public class Greeter.UserCard : Greeter.BaseCard {
         error_label.visible = text != null && text != "";
     }
 
+    public signal void migration_answered (string answer);
+
+    public void show_migration (string status) {
+        showing_migration = true;
+        migration_view.update (status);
+        login_stack.visible_child_name = "migrating";
+    }
+
+    public void end_migration () {
+        if (showing_migration && !migration_view.failed) {
+            showing_migration = false;
+            migration_view.reset ();
+            update_is_locked_ui ();
+        }
+    }
+
     public override void wrong_credentials () {
+        // The sign-in was refused because the migration stopped, and its screen already says so
+        if (showing_migration) {
+            connecting = false;
+            migration_view.focus_retry ();
+            return;
+        }
+
         password_entry.add_css_class (Granite.CssClass.ERROR);
         main_box.add_css_class ("shake");
 

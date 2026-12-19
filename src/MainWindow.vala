@@ -35,6 +35,18 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         greetd_client.show_message.connect (show_message);
         greetd_client.show_prompt.connect (show_prompt);
         greetd_client.authentication_complete.connect (authentication_complete);
+        greetd_client.migration.connect ((status) => {
+            carousel.interactive = status == "done";
+            var user_card = current_card as Greeter.UserCard;
+            if (status == "done") {
+                user_card?.end_migration ();
+            } else if (user_card != null) {
+                user_card.show_migration (status);
+            } else if (status.has_prefix ("ask ")) {
+                // Manual login has nowhere to ask: sign in as before, and ask from the user list another time
+                greetd_client.answer_migration.begin ("skip");
+            }
+        });
 
         var manual_login_button = new Gtk.ToggleButton.with_label (_("Manual Login…"));
 
@@ -81,6 +93,10 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         main_box.append (extra_login_box);
 
         child = main_box;
+
+        if (!Greeter.Application.lock_mode) {
+            offer_encryption.begin (manual_login_stack, extra_login_box);
+        }
 
         manual_login_button.toggled.connect (() => {
             cancel_authentication ();
@@ -169,6 +185,75 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         main_box.realize.connect (init_panel);
     }
 
+    /* A question asked before the user list, which has the keyboard until it is answered */
+    private Gtk.Widget? before_sign_in = null;
+
+    private Gtk.Widget show_first (Gtk.Widget view, Gtk.Stack login_stack, Gtk.Box extra_box) {
+        var previous = login_stack.visible_child;
+        login_stack.add_child (view);
+        login_stack.visible_child = view;
+        before_sign_in = view;
+        view.grab_focus ();
+        datetime_revealer.visible = false;
+        extra_box.visible = false;
+        return previous;
+    }
+
+    private void show_sign_in (Gtk.Widget view, Gtk.Widget previous, Gtk.Stack login_stack, Gtk.Box extra_box) {
+        before_sign_in = null;
+        login_stack.visible_child = previous;
+        datetime_revealer.visible = true;
+        extra_box.visible = true;
+        current_card?.grab_focus ();
+        login_stack.remove (view);
+    }
+
+    /* Before anyone signs in, on a computer that could be encrypted and has not said no */
+    private async void offer_encryption (Gtk.Stack login_stack, Gtk.Box extra_box) {
+        var status = yield Greeter.EncryptOfferView.query ();
+        if (status == null) {
+            return;
+        }
+
+        if (status.offer) {
+            var view = new Greeter.EncryptOfferView (status);
+            var previous = show_first (view, login_stack, extra_box);
+            view.skipped.connect (() => show_sign_in (view, previous, login_stack, extra_box));
+            return;
+        }
+
+        if (status.swap) {
+            var view = new Greeter.RecoverySwapView ();
+            var previous = show_first (view, login_stack, extra_box);
+            view.done.connect (() => show_sign_in (view, previous, login_stack, extra_box));
+            return;
+        }
+
+        if (status.failed != null) {
+            var failure = new Gtk.Label (_("The disk was not encrypted: %s").printf (status.failed)) { wrap = true };
+            failure.add_css_class ("status");
+            datetime_widget.append (failure);
+        }
+
+        if (status.progress < 0) {
+            return;
+        }
+
+        // Under the date: the bottom of a small screen is already full
+        var progress = new Gtk.Label ("");
+        progress.add_css_class ("status");
+        datetime_widget.append (progress);
+        var current = status;
+        while (current != null && current.progress >= 0) {
+            progress.label = _("Encrypting disk: %d%%").printf (current.progress);
+            Timeout.add_seconds_once (10, () => offer_encryption.callback ());
+            yield;
+            current = yield Greeter.EncryptOfferView.query ();
+        }
+
+        datetime_widget.remove (progress);
+    }
+
     /* A significant delay is required in order for the window and card to be focused at boot.
      * TODO: Find whether boot sequence can be tweaked to fix this.
      */
@@ -176,7 +261,11 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
        Timeout.add (500, () => {
            add_css_class ("initialized");
 
-           current_card?.grab_focus ();
+           if (before_sign_in != null) {
+               before_sign_in.grab_focus ();
+           } else {
+               current_card?.grab_focus ();
+           }
 
            return Source.REMOVE;
        });
@@ -339,6 +428,10 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             }
         }
 
+        if (user_card != null) {
+            user_card.end_migration ();
+        }
+
         current_card.wrong_credentials ();
 
         carousel.interactive = true;
@@ -447,6 +540,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
         user_card.start_authentication.connect (do_connect_username);
         user_card.provide_credential.connect (do_connect);
+        user_card.migration_answered.connect ((answer) => greetd_client.answer_migration.begin (answer));
 
         carousel.append (user_card);
 

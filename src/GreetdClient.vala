@@ -33,6 +33,15 @@ public class Greeter.GreetdClient : GLib.Object {
     public signal void show_message (string text, Greeter.MessageType type);
     public signal void show_prompt (string text, Greeter.PromptType type);
     public signal void authentication_complete ();
+    // Oculus Desktop: progress of the home folder migration (pam_oculus_home_migrate): "state NAME" or "progress DONE TOTAL"
+    public signal void migration (string status);
+
+    private const string MIGRATION_PREFIX = "oculus-home-migrate:";
+    // A question from the migration, answered with answer_migration ()
+    private const string MIGRATION_QUESTION = "oculus-home-migrate?:";
+
+    // While true the conversation is being read in the background, and nothing else may be sent over it
+    public bool migrating { get; private set; default = false; }
 
     public bool is_authenticated { get; protected set; default = false; }
     public bool in_authentication { get; protected set; default = false; }
@@ -147,6 +156,16 @@ public class Greeter.GreetdClient : GLib.Object {
     }
 
     private Json.Object request (Json.Object req) throws GLib.Error {
+        send (req);
+        var in_stream = connection.input_stream;
+        var rheader = new uint8[4];
+        in_stream.read_all (rheader, null, null);
+        var body = new uint8[body_length (rheader)];
+        in_stream.read_all (body, null, null);
+        return parse (body);
+    }
+
+    private void send (Json.Object req) throws GLib.Error {
         ensure_connected ();
 
         var generator = new Json.Generator ();
@@ -161,21 +180,49 @@ public class Greeter.GreetdClient : GLib.Object {
         *((uint32*) header) = (uint32) len;
         out_stream.write_all (header, null);
         out_stream.write_all (data.data[0:len], null);
+    }
 
-        var in_stream = connection.input_stream;
-        var rheader = new uint8[4];
-        in_stream.read_all (rheader, null, null);
-        uint32 rlen = *((uint32*) rheader);
-        if (rlen == 0 || rlen > 1024 * 1024) {
+    private uint32 body_length (uint8[] header) throws GLib.Error {
+        uint32 length = *((uint32*) header);
+        if (length == 0 || length > 1024 * 1024) {
             throw new GLib.IOError.INVALID_DATA ("Invalid greetd response length");
         }
 
-        var body = new uint8[rlen];
-        in_stream.read_all (body, null, null);
+        return length;
+    }
 
+    private Json.Object parse (uint8[] body) throws GLib.Error {
         var parser = new Json.Parser ();
-        parser.load_from_data ((string) body, (ssize_t) rlen);
+        parser.load_from_data ((string) body, body.length);
         return parser.get_root ().get_object ();
+    }
+
+    // Acknowledges a message (or answers a question) and waits for the next one without freezing the screen
+    public async void answer_migration (string response = "") {
+        if (!migrating) {
+            return;
+        }
+
+        try {
+            var request = new_request ("post_auth_message_response");
+            if (response != "") {
+                request.set_string_member ("response", response);
+            }
+
+            send (request);
+            var header = new uint8[4];
+            yield connection.input_stream.read_all_async (header, Priority.DEFAULT, null, null);
+            var body = new uint8[body_length (header)];
+            yield connection.input_stream.read_all_async (body, Priority.DEFAULT, null, null);
+            handle_response (parse (body));
+        } catch (Error e) {
+            warning ("greetd: %s", e.message);
+            migrating = false;
+            in_authentication = false;
+            connection = null;
+            show_message (e.message, Greeter.MessageType.ERROR);
+            authentication_complete ();
+        }
     }
 
     private Json.Object new_request (string type) {
@@ -205,7 +252,7 @@ public class Greeter.GreetdClient : GLib.Object {
     }
 
     public virtual void cancel_authentication () {
-        if (!in_authentication) {
+        if (!in_authentication || migrating) {
             return;
         }
 
@@ -219,7 +266,12 @@ public class Greeter.GreetdClient : GLib.Object {
     }
 
     private void handle_response (Json.Object resp) throws GLib.Error {
-        switch (resp.get_string_member ("type")) {
+        var type = resp.get_string_member ("type");
+        if (type == "success" || type == "error") {
+            migrating = false;
+        }
+
+        switch (type) {
             case "success":
                 in_authentication = false;
                 is_authenticated = true;
@@ -227,8 +279,20 @@ public class Greeter.GreetdClient : GLib.Object {
                 break;
             case "auth_message":
                 var text = resp.get_string_member ("auth_message");
+                // The migration gave up and sign-in is carrying on by the usual route
+                if (migrating && !text.has_prefix (MIGRATION_PREFIX) && !text.has_prefix (MIGRATION_QUESTION)) {
+                    migrating = false;
+                    migration ("done");
+                }
+
                 switch (resp.get_string_member ("auth_message_type")) {
                     case "visible":
+                        if (text.has_prefix (MIGRATION_QUESTION)) {
+                            migrating = true;
+                            migration ("ask " + text.substring (MIGRATION_QUESTION.length));
+                            break;
+                        }
+
                         show_prompt (text, Greeter.PromptType.QUESTION);
                         break;
                     case "secret":
@@ -239,6 +303,13 @@ public class Greeter.GreetdClient : GLib.Object {
                         answer_info ();
                         break;
                     default:
+                        if (text.has_prefix (MIGRATION_PREFIX)) {
+                            migrating = true;
+                            migration (text.substring (MIGRATION_PREFIX.length));
+                            answer_migration.begin ();
+                            break;
+                        }
+
                         show_message (text, Greeter.MessageType.INFO);
                         answer_info ();
                         break;
