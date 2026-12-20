@@ -8,7 +8,14 @@ public class Greeter.EncryptOfferView : Gtk.Box {
     /* The offer was answered with Skip: show the user list */
     public signal void skipped ();
 
+    public struct Approver {
+        public string user;
+        public string name;
+        public bool parent;
+    }
+
     public class Status : Object {
+        public Approver[] approvers = {};
         public bool offer = false;
         public bool swap = false;
         public bool tpm = false;
@@ -26,7 +33,8 @@ public class Greeter.EncryptOfferView : Gtk.Box {
     private Gtk.Grid key_grid;
     private Gtk.CheckButton saved_button;
     private Gtk.Button saved_next_button;
-    private Gtk.Entry user_entry;
+    private ApproverPicker picker;
+    private Gtk.Button saved_back_button;
     private Gtk.PasswordEntry password_entry;
     private Gtk.Button restart_button;
     private Gtk.Label error_label;
@@ -64,6 +72,19 @@ public class Greeter.EncryptOfferView : Gtk.Box {
 
             if (reply.has_member ("failed") && !reply.get_null_member ("failed")) {
                 status.failed = reply.get_string_member ("failed");
+            }
+
+            if (reply.has_member ("approvers")) {
+                Approver[] approvers = {};
+                reply.get_array_member ("approvers").foreach_element ((array, i, node) => {
+                    var member = node.get_object ();
+                    approvers += Approver () {
+                        user = member.get_string_member ("user"),
+                        name = member.get_string_member ("name"),
+                        parent = member.get_boolean_member ("parent")
+                    };
+                });
+                status.approvers = approvers;
             }
 
             return status;
@@ -117,6 +138,9 @@ public class Greeter.EncryptOfferView : Gtk.Box {
     }
 
     private void build (Status status) {
+        picker = new ApproverPicker (status.approvers);
+        var parents = picker.parents_only;
+
         orientation = VERTICAL;
         halign = CENTER;
         valign = CENTER;
@@ -144,7 +168,7 @@ public class Greeter.EncryptOfferView : Gtk.Box {
         power_label.visible = !status.mains;
         choose.append (power_label);
 
-        var skip_button = new Gtk.Button.with_label (_("Skip"));
+        var skip_button = new Gtk.Button.with_label (parents ? _("Not Now") : _("Skip"));
         continue_button = new Gtk.Button.with_label (_("Continue")) {
             sensitive = status.mains
         };
@@ -167,25 +191,25 @@ public class Greeter.EncryptOfferView : Gtk.Box {
             halign = CENTER
         };
         key.append (saved_button);
-        var key_back_button = new Gtk.Button.with_label (_("Back"));
-        saved_next_button = new Gtk.Button.with_label (_("Continue")) {
+        saved_back_button = new Gtk.Button.with_label (_("Back"));
+        /* On a child's computer the parent has already agreed, so this is the last step */
+        saved_next_button = new Gtk.Button.with_label (parents ? _("Restart") : _("Continue")) {
             sensitive = false
         };
         saved_next_button.add_css_class (Granite.CssClass.SUGGESTED);
         saved_button.toggled.connect (() => saved_next_button.sensitive = saved_button.active);
-        key.append (row (key_back_button, saved_next_button));
+        key.append (row (saved_back_button, saved_next_button));
 
         var confirm = new Gtk.Box (VERTICAL, 12);
-        confirm.append (text (_("Administrator password"), true));
-        confirm.append (text (_("An administrator has to agree. The computer then restarts.")));
-        user_entry = new Gtk.Entry () {
-            placeholder_text = _("Username")
-        };
+        confirm.append (text (parents ? _("A parent has to agree") : _("Administrator password"), true));
+        confirm.append (text (parents
+            ? _("Ask a parent to enter their password. The computer restarts to encrypt.")
+            : _("An administrator has to agree. The computer then restarts.")));
         password_entry = new Gtk.PasswordEntry () {
             placeholder_text = _("Password"),
             show_peek_icon = true
         };
-        confirm.append (user_entry);
+        confirm.append (picker);
         confirm.append (password_entry);
         error_label = text ("");
         error_label.add_css_class (Granite.CssClass.ERROR);
@@ -195,6 +219,12 @@ public class Greeter.EncryptOfferView : Gtk.Box {
         restart_button = new Gtk.Button.with_label (_("Restart"));
         restart_button.add_css_class (Granite.CssClass.SUGGESTED);
         confirm.append (row (confirm_back_button, restart_button));
+        if (parents) {
+            var never_button = new Gtk.Button.with_label (_("Don’t Ask Again")) { halign = CENTER };
+            never_button.add_css_class ("flat");
+            never_button.clicked.connect (() => never.begin ());
+            confirm.append (never_button);
+        }
 
         stack = new Gtk.Stack () {
             transition_type = CROSSFADE,
@@ -215,29 +245,86 @@ public class Greeter.EncryptOfferView : Gtk.Box {
 
         skip_button.clicked.connect (() => skip.begin ());
         continue_button.clicked.connect (() => {
-            if (tpm && automatic_button.active) {
+            var automatic = tpm && automatic_button.active;
+            if (automatic && !parents) {
                 show_key.begin ();
             } else {
-                stack.visible_child_name = "confirm";
-                user_entry.grab_focus ();
+                restart_button.label = automatic ? _("Continue") : _("Restart");
+                show_confirm ();
             }
         });
-        key_back_button.clicked.connect (() => {
+        saved_back_button.clicked.connect (() => {
             stack.visible_child_name = "choose";
             continue_button.grab_focus ();
         });
         saved_next_button.clicked.connect (() => {
-            stack.visible_child_name = "confirm";
-            user_entry.grab_focus ();
+            if (parents) {
+                encrypt.begin ();
+            } else {
+                show_confirm ();
+            }
         });
         confirm_back_button.clicked.connect (() => stack.visible_child_name = "choose");
-        user_entry.activate.connect (() => password_entry.grab_focus ());
-        password_entry.activate.connect (() => encrypt.begin ());
-        restart_button.clicked.connect (() => encrypt.begin ());
+        picker.chosen.connect (() => password_entry.grab_focus ());
+        password_entry.activate.connect (() => approve ());
+        restart_button.clicked.connect (() => approve ());
     }
 
     public override bool grab_focus () {
         return continue_button.grab_focus ();
+    }
+
+    private void show_confirm () {
+        password_entry.text = "";
+        error_label.visible = false;
+        stack.visible_child_name = "confirm";
+        password_entry.grab_focus ();
+    }
+
+    /* A parent's password comes before the recovery key, so that a child does not see it alone */
+    private void approve () {
+        if (picker.parents_only && tpm && automatic_button.active) {
+            show_key.begin ();
+        } else {
+            encrypt.begin ();
+        }
+    }
+
+    private void add_approval (Json.Builder request) {
+        request.set_member_name ("user").add_string_value (picker.user);
+        request.set_member_name ("password").add_string_value (password_entry.text);
+    }
+
+    private static string explain (string problem) {
+        return problem == "password" ? _("That password is not right") : problem;
+    }
+
+    private void show_problem (string problem) {
+        stack.visible_child_name = "confirm";
+        error_label.label = explain (problem);
+        error_label.visible = true;
+    }
+
+    private async void never () {
+        if (password_entry.text == "") {
+            password_entry.grab_focus ();
+            return;
+        }
+
+        var request = operation ("skip");
+        add_approval (request);
+        try {
+            var reply = yield call (request);
+            if (reply.has_member ("error")) {
+                show_problem (reply.get_string_member ("error"));
+                return;
+            }
+        } catch (Error e) {
+            show_problem (e.message);
+            return;
+        }
+
+        skipped ();
     }
 
     private async void skip () {
@@ -263,8 +350,23 @@ public class Greeter.EncryptOfferView : Gtk.Box {
     }
 
     private async void show_key () {
+        var request = operation ("key");
+        if (picker.parents_only) {
+            if (password_entry.text == "") {
+                return;
+            }
+
+            add_approval (request);
+        }
+
         try {
-            var reply = yield call (operation ("key"));
+            var reply = yield call (request);
+            if (reply.has_member ("error")) {
+                show_problem (reply.get_string_member ("error"));
+                return;
+            }
+
+            error_label.visible = false;
             var words = reply.get_string_member ("key").split (" ");
             fill (key_grid, words);
 
@@ -277,35 +379,32 @@ public class Greeter.EncryptOfferView : Gtk.Box {
     }
 
     private async void encrypt () {
-        if (user_entry.text == "" || password_entry.text == "" || !restart_button.sensitive) {
+        if (picker.user == "" || password_entry.text == "" || !restart_button.sensitive) {
             return;
         }
 
         restart_button.sensitive = false;
+        saved_next_button.sensitive = false;
         error_label.visible = false;
         var request = operation ("encrypt");
         request.set_member_name ("mode").add_string_value (tpm && automatic_button.active ? "tpm" : "passphrase");
-        request.set_member_name ("user").add_string_value (user_entry.text);
-        request.set_member_name ("password").add_string_value (password_entry.text);
+        add_approval (request);
 
         string? problem = null;
         try {
             var reply = yield call (request);
             if (reply.has_member ("error")) {
                 problem = reply.get_string_member ("error");
-                if (problem == "password") {
-                    problem = _("That is not an administrator’s name and password");
-                }
             }
         } catch (Error e) {
             problem = e.message;
         }
 
-        // On success the button stays off: the computer is restarting
+        // On success the buttons stay off: the computer is restarting
         if (problem != null) {
-            error_label.label = problem;
-            error_label.visible = true;
+            show_problem (problem);
             restart_button.sensitive = true;
+            saved_next_button.sensitive = saved_button.active;
         }
     }
 }

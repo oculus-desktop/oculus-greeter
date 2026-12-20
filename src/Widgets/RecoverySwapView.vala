@@ -9,7 +9,7 @@ public class Greeter.RecoverySwapView : Gtk.Box {
     public signal void done ();
 
     private Gtk.Stack stack;
-    private Gtk.Entry user_entry;
+    private ApproverPicker picker;
     private Gtk.PasswordEntry password_entry;
     private Gtk.Entry old_entry;
     private Gtk.Label error_label;
@@ -20,29 +20,43 @@ public class Greeter.RecoverySwapView : Gtk.Box {
     private Gtk.Entry[] word_entries = {};
     private Gtk.Label[] word_labels = {};
 
-    construct {
+    public RecoverySwapView (EncryptOfferView.Status status) {
+        build (status);
+    }
+
+    private void build (EncryptOfferView.Status status) {
+        picker = new ApproverPicker (status.approvers);
+        var parents = picker.parents_only;
+
         orientation = VERTICAL;
         halign = CENTER;
         valign = CENTER;
         vexpand = true;
 
         var ask = new Gtk.Box (VERTICAL, 12);
-        ask.append (EncryptOfferView.text (_("Switch to an easier recovery key?"), true));
-        ask.append (EncryptOfferView.text (_("Your recovery key can be English words instead of random letters. Your old key stops working. An administrator has to agree.")));
-        user_entry = new Gtk.Entry () { placeholder_text = _("Username") };
+        ask.append (EncryptOfferView.text (parents ? _("A parent has to agree") : _("Switch to an easier recovery key?"), true));
+        ask.append (EncryptOfferView.text (parents
+            ? _("This computer’s recovery key can be English words instead of random letters. The old key stops working. Ask a parent to enter their password.")
+            : _("Your recovery key can be English words instead of random letters. Your old key stops working. An administrator has to agree.")));
         password_entry = new Gtk.PasswordEntry () { placeholder_text = _("Password"), show_peek_icon = true };
         old_entry = new Gtk.Entry () { placeholder_text = _("Current recovery key"), visible = false };
         error_label = EncryptOfferView.text ("");
         error_label.add_css_class (Granite.CssClass.ERROR);
         error_label.visible = false;
-        ask.append (user_entry);
+        ask.append (picker);
         ask.append (password_entry);
         ask.append (old_entry);
         ask.append (error_label);
-        var skip_button = new Gtk.Button.with_label (_("Skip"));
+        var skip_button = new Gtk.Button.with_label (parents ? _("Not Now") : _("Skip"));
         show_button = new Gtk.Button.with_label (_("Show New Key"));
         show_button.add_css_class (Granite.CssClass.SUGGESTED);
         ask.append (EncryptOfferView.row (skip_button, show_button));
+        if (parents) {
+            var never_button = new Gtk.Button.with_label (_("Don’t Ask Again")) { halign = CENTER };
+            never_button.add_css_class ("flat");
+            never_button.clicked.connect (() => skip.begin (true));
+            ask.append (never_button);
+        }
         var later_label = EncryptOfferView.text (_("You can do this later in System Settings → Disks."));
         later_label.add_css_class (Granite.CssClass.DIM);
         ask.append (later_label);
@@ -96,9 +110,9 @@ public class Greeter.RecoverySwapView : Gtk.Box {
         card.append (stack);
         append (card);
 
-        skip_button.clicked.connect (() => skip.begin ());
+        skip_button.clicked.connect (() => skip.begin (false));
         show_button.clicked.connect (() => start.begin ());
-        user_entry.activate.connect (() => password_entry.grab_focus ());
+        picker.chosen.connect (() => password_entry.grab_focus ());
         password_entry.activate.connect (() => start.begin ());
         old_entry.activate.connect (() => start.begin ());
         written_button.clicked.connect (() => {
@@ -113,12 +127,29 @@ public class Greeter.RecoverySwapView : Gtk.Box {
     }
 
     public override bool grab_focus () {
-        return user_entry.grab_focus ();
+        return password_entry.grab_focus ();
     }
 
-    private async void skip () {
+    /* for_good: with a parent's password, on a child's computer */
+    private async void skip (bool for_good) {
+        if (for_good && password_entry.text == "") {
+            password_entry.grab_focus ();
+            return;
+        }
+
+        var request = EncryptOfferView.operation ("swap-skip");
+        if (for_good) {
+            request.set_member_name ("user").add_string_value (picker.user);
+            request.set_member_name ("password").add_string_value (password_entry.text);
+        }
+
         try {
-            yield EncryptOfferView.call (EncryptOfferView.operation ("swap-skip"));
+            var reply = yield EncryptOfferView.call (request);
+            if (reply.has_member ("error")) {
+                error_label.label = _("That password is not right");
+                error_label.visible = true;
+                return;
+            }
         } catch (Error e) {
             warning (e.message);
         }
@@ -127,14 +158,14 @@ public class Greeter.RecoverySwapView : Gtk.Box {
     }
 
     private async void start () {
-        if (user_entry.text == "" || password_entry.text == "" || !show_button.sensitive) {
+        if (picker.user == "" || password_entry.text == "" || !show_button.sensitive) {
             return;
         }
 
         show_button.sensitive = false;
         error_label.visible = false;
         var request = EncryptOfferView.operation ("swap-start");
-        request.set_member_name ("user").add_string_value (user_entry.text);
+        request.set_member_name ("user").add_string_value (picker.user);
         request.set_member_name ("password").add_string_value (password_entry.text);
         request.set_member_name ("old").add_string_value (old_entry.text);
 
@@ -144,7 +175,7 @@ public class Greeter.RecoverySwapView : Gtk.Box {
             if (reply.has_member ("error")) {
                 problem = reply.get_string_member ("error");
                 if (problem == "password") {
-                    problem = _("That is not an administrator’s name and password");
+                    problem = _("That password is not right");
                 } else if (problem == "old-key") {
                     old_entry.visible = true;
                     problem = _("Type the current recovery key");

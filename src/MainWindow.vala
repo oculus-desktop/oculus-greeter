@@ -223,7 +223,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         }
 
         if (status.swap) {
-            var view = new Greeter.RecoverySwapView ();
+            var view = new Greeter.RecoverySwapView (status);
             var previous = show_first (view, login_stack, extra_box);
             view.done.connect (() => show_sign_in (view, previous, login_stack, extra_box));
             return;

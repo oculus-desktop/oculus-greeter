@@ -29,6 +29,7 @@ executable(
     'Cards/BaseCard.vala',
     'Cards/ManualCard.vala',
     'Cards/UserCard.vala',
+    'Widgets/ApproverPicker.vala',
     'Widgets/CapsLockRevealer.vala',
     'Widgets/DateTimeWidget.vala',
     'Widgets/EncryptOfferView.vala',
