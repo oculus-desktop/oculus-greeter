@@ -18,6 +18,7 @@ executable(
     'Application.vala',
     'DesktopIntegration.vala',
     'FPrintUtils.vala',
+    'AfterimageProxy.vala',
     'GreetdClient.vala',
     'LockClient.vala',
     'pam-helper.c',

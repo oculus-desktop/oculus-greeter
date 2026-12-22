@@ -360,6 +360,47 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
     }
 
     // Called after the credentials are checked, might be authenticated or not.
+    private void show_start_session_error (Error e) {
+        var error_dialog = new Granite.MessageDialog.with_image_from_icon_name (
+            _("Unable to Log In"),
+            _("Starting the session has failed."),
+            "dialog-error",
+            Gtk.ButtonsType.CLOSE
+        );
+        error_dialog.show_error_details (e.message);
+        error_dialog.present ();
+        error_dialog.response.connect (error_dialog.destroy);
+    }
+
+    /**
+     * Hands the screen over to the session without the console showing in between (oculus-afterimage): the greeter's
+     * own widgets fade, then the compositor unblurs the wallpaper and has its last frame held. Whatever goes wrong
+     * here, the session still starts, as it did before.
+     */
+    private async void start_session_after_afterimage (string session) {
+        remove_css_class ("initialized");
+        add_css_class ("leaving");
+
+        try {
+            var gala = yield Bus.get_proxy<Greeter.AfterimageProxy> (
+                SESSION, "com.oculusdesktop.gala.Afterimage", "/com/oculusdesktop/gala/Afterimage",
+                DBusProxyFlags.DO_NOT_LOAD_PROPERTIES | DBusProxyFlags.DO_NOT_CONNECT_SIGNALS
+            );
+            ((DBusProxy) gala).set_default_timeout (5000);
+            yield gala.prepare ();
+        } catch (Error e) {
+            warning ("The screen is not held for the session: %s", e.message);
+        }
+
+        try {
+            greetd_client.start_session_sync (session);
+        } catch (Error e) {
+            remove_css_class ("leaving");
+            add_css_class ("initialized");
+            show_start_session_error (e);
+        }
+    }
+
     private void authentication_complete () {
         var user_card = current_card as Greeter.UserCard;
         if (user_card != null) {
@@ -387,6 +428,11 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
                     user_card.user.set_session (session);
                 }
 
+                if (!Greeter.Application.lock_mode && !installer_mode) {
+                    start_session_after_afterimage.begin (session);
+                    return;
+                }
+
                 greetd_client.start_session_sync (session);
 
                 if (Greeter.Application.lock_mode) {
@@ -395,15 +441,7 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
                 return;
             } catch (Error e) {
-                var error_dialog = new Granite.MessageDialog.with_image_from_icon_name (
-                    _("Unable to Log In"),
-                    _("Starting the session has failed."),
-                    "dialog-error",
-                    Gtk.ButtonsType.CLOSE
-                );
-                error_dialog.show_error_details (e.message);
-                error_dialog.present ();
-                error_dialog.response.connect (error_dialog.destroy);
+                show_start_session_error (e);
             }
         }
 
