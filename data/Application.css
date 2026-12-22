@@ -17,7 +17,7 @@ window.background.initialized {
 /* Signing in: the widgets go, the compositor keeps the wallpaper and the panel (oculus-afterimage) */
 window.background.leaving {
     opacity: 0;
-    transition: opacity 200ms ease;
+    transition: opacity 550ms ease;
 }
 
 .date,

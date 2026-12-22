@@ -381,8 +381,9 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
         remove_css_class ("initialized");
         add_css_class ("leaving");
 
+        Greeter.AfterimageProxy? gala = null;
         try {
-            var gala = yield Bus.get_proxy<Greeter.AfterimageProxy> (
+            gala = yield Bus.get_proxy<Greeter.AfterimageProxy> (
                 SESSION, "com.oculusdesktop.gala.Afterimage", "/com/oculusdesktop/gala/Afterimage",
                 DBusProxyFlags.DO_NOT_LOAD_PROPERTIES | DBusProxyFlags.DO_NOT_CONNECT_SIGNALS
             );
@@ -398,6 +399,16 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
             remove_css_class ("leaving");
             add_css_class ("initialized");
             show_start_session_error (e);
+            return;
+        }
+
+        // greetd now waits for the compositor to exit, and kills it after 5 seconds if it does not: ask it to
+        if (gala != null) {
+            try {
+                yield gala.finish_greeter ();
+            } catch (Error e) {
+                warning ("Cannot ask the compositor to exit: %s", e.message);
+            }
         }
     }
 
