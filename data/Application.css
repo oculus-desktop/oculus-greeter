@@ -7,7 +7,7 @@ window.background {
     background: transparent;
     box-shadow: none;
     opacity: 0;
-    transition: opacity 1s ease;
+    transition: opacity 450ms ease;
 }
 
 window.background.initialized {

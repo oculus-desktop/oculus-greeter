@@ -258,9 +258,13 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
      * TODO: Find whether boot sequence can be tweaked to fix this.
      */
     private void show_greeter_window () {
-       Timeout.add (500, () => {
+       // Seen at once, so the boot splash fades straight into the card (oculus-afterimage)
+       Idle.add (() => {
            add_css_class ("initialized");
+           return Source.REMOVE;
+       });
 
+       Timeout.add (500, () => {
            if (before_sign_in != null) {
                before_sign_in.grab_focus ();
            } else {
