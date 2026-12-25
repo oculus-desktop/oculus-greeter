@@ -87,6 +87,10 @@ public class Greeter.GreetdClient : GLib.Object {
         }
     }
 
+    private static bool is_set (GLib.KeyFile keyfile, string key) throws GLib.KeyFileError {
+        return keyfile.has_key ("Desktop Entry", key) && keyfile.get_boolean ("Desktop Entry", key);
+    }
+
     private void load_sessions () {
         sessions = new GLib.List<Greeter.SessionInfo> ();
 
@@ -110,12 +114,10 @@ public class Greeter.GreetdClient : GLib.Object {
                     var keyfile = new GLib.KeyFile ();
                     try {
                         keyfile.load_from_file (GLib.Path.build_filename (dir_path, name), GLib.KeyFileFlags.NONE);
-                        if (keyfile.get_boolean ("Desktop Entry", "Hidden") ||
-                            keyfile.get_boolean ("Desktop Entry", "NoDisplay")) {
+                        // Both are optional
+                        if (is_set (keyfile, "Hidden") || is_set (keyfile, "NoDisplay")) {
                             continue;
                         }
-                    } catch (GLib.KeyFileError.KEY_NOT_FOUND e) {
-                        // Hidden/NoDisplay are optional
                     } catch (Error e) {
                         warning ("Unable to read session %s: %s", name, e.message);
                         continue;

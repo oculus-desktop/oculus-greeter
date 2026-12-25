@@ -271,8 +271,7 @@ int main (string[] args) {
             "Name=Pantheon\nExec=gnome-session \"--session=pantheon wayland\"\nDesktopNames=Pantheon;GNOME;\n",
             "Name=Plain\nExec=plain-session\n",
             "Name=Hidden\nExec=x\nHidden=true\n",
-            // Without a Hidden line NoDisplay is never looked at (a fault in load_sessions), so this one has both
-            "Name=Unlisted\nExec=x\nHidden=false\nNoDisplay=true\n",
+            "Name=Unlisted\nExec=x\nNoDisplay=true\n",
             "Name=Broken\n"
         };
         for (int i = 0; i < names.length; i++) {
