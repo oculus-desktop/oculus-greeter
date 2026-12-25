@@ -16,6 +16,7 @@ executable(
     meson.project_name(),
     greeter_resources,
     'Application.vala',
+    'Main.vala',
     'DesktopIntegration.vala',
     'FPrintUtils.vala',
     'AfterimageProxy.vala',

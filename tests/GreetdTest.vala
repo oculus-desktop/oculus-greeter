@@ -6,89 +6,7 @@
 // The greetd client against a scripted greetd on a socket, session files from a folder of the test's own, the
 // fingerprint messages and the stand-in session manager.
 
-class FakeGreetd : Object {
-    private Socket listener;
-    private Mutex mutex = Mutex ();
-    private Queue<string> replies = new Queue<string> ();
-    private GenericArray<string> requests = new GenericArray<string> ();
-
-    public FakeGreetd (string path) throws Error {
-        listener = new Socket (SocketFamily.UNIX, SocketType.STREAM, SocketProtocol.DEFAULT);
-        listener.bind (new UnixSocketAddress (path), true);
-        listener.listen ();
-        new Thread<void*> ("greetd", serve);
-    }
-
-    public void expect (string reply) {
-        mutex.lock ();
-        replies.push_tail (reply);
-        mutex.unlock ();
-    }
-
-    // What has been asked since the last time, as compact JSON
-    public string[] take () {
-        mutex.lock ();
-        string[] result = {};
-        foreach (unowned var request in requests.data) {
-            result += request;
-        }
-        requests.remove_range (0, requests.length);
-        mutex.unlock ();
-        return result;
-    }
-
-    private bool read_all (Socket socket, uint8[] buffer) throws Error {
-        size_t done = 0;
-        while (done < buffer.length) {
-            var n = socket.receive (buffer[done:buffer.length]);
-            if (n <= 0) {
-                return false;
-            }
-            done += n;
-        }
-        return true;
-    }
-
-    private void* serve () {
-        try {
-            while (true) {
-                var client = listener.accept ();
-                while (true) {
-                    var header = new uint8[4];
-                    if (!read_all (client, header)) {
-                        break;
-                    }
-                    var body = new uint8[*((uint32*) header) + 1];
-                    body.length--;
-                    if (!read_all (client, body)) {
-                        break;
-                    }
-                    mutex.lock ();
-                    requests.add (((string) body).substring (0, body.length));
-                    var reply = replies.pop_head () ?? """{"type":"success"}""";
-                    mutex.unlock ();
-                    var length = (uint32) reply.length;
-                    *((uint32*) header) = length;
-                    client.send (header);
-                    client.send (reply.data);
-                }
-            }
-        } catch (Error e) {
-            warning ("fake greetd: %s", e.message);
-        }
-        return null;
-    }
-}
-
 FakeGreetd greetd;
-
-string secret (string text) {
-    return """{"type":"auth_message","auth_message_type":"secret","auth_message":"%s"}""".printf (text);
-}
-
-string info (string text) {
-    return """{"type":"auth_message","auth_message_type":"info","auth_message":"%s"}""".printf (text);
-}
 
 void test_sessions () {
     var client = new Greeter.GreetdClient (null);
@@ -97,18 +15,20 @@ void test_sessions () {
         found[session.key] = session;
     }
     // Hidden, unlisted and broken session files are left out
-    assert (found.size () == 2);
+    assert_true (found.size () == 2);
     var pantheon = found["pantheon-wayland"];
-    assert (pantheon.name == "Pantheon" && pantheon.desktop_names == "Pantheon:GNOME");
-    assert (string.joinv ("|", pantheon.argv) == "gnome-session|--session=pantheon wayland");
-    assert (found["plain"].desktop_names == "");
+    assert_cmpstr (pantheon.name, CompareOperator.EQ, "Pantheon");
+    assert_cmpstr (pantheon.desktop_names, CompareOperator.EQ, "Pantheon:GNOME");
+    assert_cmpstr (string.joinv ("|", pantheon.argv), CompareOperator.EQ, "gnome-session|--session=pantheon wayland");
+    assert_cmpstr (found["plain"].desktop_names, CompareOperator.EQ, "");
 }
 
 void test_policy () {
     var conf = new KeyFile ();
     conf.set_boolean ("greeter", "show-manual-login", true);
     var client = new Greeter.GreetdClient (conf);
-    assert (client.show_manual_login_hint && !client.hide_users_hint);
+    assert_true (client.show_manual_login_hint);
+    assert_false (client.hide_users_hint);
 }
 
 void test_sign_in () {
@@ -125,28 +45,37 @@ void test_sign_in () {
         greetd.expect ("""{"type":"auth_message","auth_message_type":"error","auth_message":"Reader busy"}""");
         greetd.expect (secret ("Password:"));
         client.authenticate ("sam");
-        assert (client.in_authentication && client.was_prompted && !client.was_answered);
-        assert (messages[0] == "info Welcome" && messages[1] == "error Reader busy");
-        assert (prompts[0] == "secret Password:");
+        assert_true (client.in_authentication);
+        assert_true (client.was_prompted);
+        assert_false (client.was_answered);
+        assert_cmpstr (messages[0], CompareOperator.EQ, "info Welcome");
+        assert_cmpstr (messages[1], CompareOperator.EQ, "error Reader busy");
+        assert_cmpstr (prompts[0], CompareOperator.EQ, "secret Password:");
         var asked = greetd.take ();
-        assert (asked[0] == """{"type":"create_session","username":"sam"}""");
+        assert_cmpstr (asked[0], CompareOperator.EQ, """{"type":"create_session","username":"sam"}""");
         // Messages are acknowledged so that the conversation goes on
-        assert (asked.length == 3 && asked[1] == """{"type":"post_auth_message_response"}""");
+        assert_cmpint (asked.length, CompareOperator.EQ, 3);
+        assert_cmpstr (asked[1], CompareOperator.EQ, """{"type":"post_auth_message_response"}""");
 
         greetd.expect ("""{"type":"success"}""");
         client.respond ("hunter2");
-        assert (client.is_authenticated && !client.in_authentication && client.was_answered && completed == 1);
-        assert (greetd.take ()[0] == """{"type":"post_auth_message_response","response":"hunter2"}""");
+        assert_true (client.is_authenticated);
+        assert_false (client.in_authentication);
+        assert_true (client.was_answered);
+        assert_cmpint (completed, CompareOperator.EQ, 1);
+        assert_cmpstr (greetd.take ()[0], CompareOperator.EQ, """{"type":"post_auth_message_response","response":"hunter2"}""");
 
         // Refused: the session is cancelled so another can be made
         greetd.expect ("""{"type":"auth_message","auth_message_type":"visible","auth_message":"Name:"}""");
         client.authenticate ("sam");
-        assert (prompts[1] == "question Name:");
+        assert_cmpstr (prompts[1], CompareOperator.EQ, "question Name:");
         greetd.expect ("""{"type":"error","description":"nope"}""");
         client.respond ("wrong");
-        assert (!client.is_authenticated && !client.in_authentication && completed == 2);
+        assert_false (client.is_authenticated);
+        assert_false (client.in_authentication);
+        assert_cmpint (completed, CompareOperator.EQ, 2);
         asked = greetd.take ();
-        assert (asked[asked.length - 1] == """{"type":"cancel_session"}""");
+        assert_cmpstr (asked[asked.length - 1], CompareOperator.EQ, """{"type":"cancel_session"}""");
 
         // Starting another attempt drops the one under way
         greetd.expect (secret ("Password:"));
@@ -156,7 +85,8 @@ void test_sign_in () {
         greetd.expect (secret ("Password:"));
         client.authenticate ("alex");
         asked = greetd.take ();
-        assert (asked[0] == """{"type":"cancel_session"}""" && "alex" in asked[1]);
+        assert_cmpstr (asked[0], CompareOperator.EQ, """{"type":"cancel_session"}""");
+        assert_true ("alex" in asked[1]);
     } catch (Error e) {
         error ("%s", e.message);
     }
@@ -180,20 +110,24 @@ void test_migration () {
         greetd.expect ("""{"type":"auth_message","auth_message_type":"visible","auth_message":"oculus-home-migrate?:battery"}""");
         client.respond ("hunter2");
         loop.run ();
-        assert (states[0] == "state starting" && states[1] == "progress 1 4" && states[2] == "ask battery");
-        assert (client.migrating);
+        assert_cmpstr (states[0], CompareOperator.EQ, "state starting");
+        assert_cmpstr (states[1], CompareOperator.EQ, "progress 1 4");
+        assert_cmpstr (states[2], CompareOperator.EQ, "ask battery");
+        assert_true (client.migrating);
         greetd.take ();
 
         // Nothing else may be sent over the conversation meanwhile
         client.cancel_authentication ();
-        assert (client.in_authentication && greetd.take ().length == 0);
+        assert_true (client.in_authentication);
+        assert_cmpint (greetd.take ().length, CompareOperator.EQ, 0);
 
         // The migration gives up and sign-in carries on the usual way
         greetd.expect (secret ("Password:"));
         client.answer_migration.begin ("skip");
         loop.run ();
-        assert (states[states.length - 1] == "done" && !client.migrating);
-        assert (greetd.take ()[0] == """{"type":"post_auth_message_response","response":"skip"}""");
+        assert_cmpstr (states[states.length - 1], CompareOperator.EQ, "done");
+        assert_false (client.migrating);
+        assert_cmpstr (greetd.take ()[0], CompareOperator.EQ, """{"type":"post_auth_message_response","response":"skip"}""");
     } catch (Error e) {
         error ("%s", e.message);
     }
@@ -205,14 +139,15 @@ void test_start_session () {
         greetd.expect ("""{"type":"success"}""");
         client.start_session_sync ("pantheon-wayland");
         var request = greetd.take ()[0];
-        assert ("\"cmd\":[\"gnome-session\",\"--session=pantheon wayland\"]" in request);
-        assert ("\"XDG_CURRENT_DESKTOP=Pantheon:GNOME\"" in request);
-        assert ("\"XDG_SESSION_DESKTOP=pantheon\"" in request);
+        assert_true ("\"cmd\":[\"gnome-session\",\"--session=pantheon wayland\"]" in request);
+        assert_true ("\"XDG_CURRENT_DESKTOP=Pantheon:GNOME\"" in request);
+        assert_true ("\"XDG_SESSION_DESKTOP=pantheon\"" in request);
 
         greetd.expect ("""{"type":"success"}""");
         client.start_session_sync ("plain");
         request = greetd.take ()[0];
-        assert (!("XDG_CURRENT_DESKTOP" in request) && "\"XDG_SESSION_DESKTOP=plain\"" in request);
+        assert_false ("XDG_CURRENT_DESKTOP" in request);
+        assert_true ("\"XDG_SESSION_DESKTOP=plain\"" in request);
     } catch (Error e) {
         error ("%s", e.message);
     }
@@ -224,38 +159,51 @@ void test_start_session () {
     } catch (Error e) {
         problem = e.message;
     }
-    assert (problem == "no seat");
+    assert_cmpstr (problem, CompareOperator.EQ, "no seat");
     greetd.take ();
     try {
         client.start_session_sync ("removed-by-an-update");
     } catch (Error e) {
         problem = e.message;
     }
-    assert ("removed-by-an-update" in problem && greetd.take ().length == 0);
+    assert_true ("removed-by-an-update" in problem);
+    assert_cmpint (greetd.take ().length, CompareOperator.EQ, 0);
 }
 
 void test_fingerprint_messages () {
-    assert (Greeter.FPrintUtils.string_to_messagetext ("Place your finger on the fingerprint reader") == FPRINT_PLACE);
-    assert (Greeter.FPrintUtils.string_to_messagetext ("Swipe your right thumb across the fingerprint reader") == FPRINT_SWIPE);
-    assert (Greeter.FPrintUtils.string_to_messagetext ("Failed to match fingerprint") == FPRINT_NO_MATCH);
-    assert (Greeter.FPrintUtils.string_to_messagetext ("Verification timed out") == FPRINT_TIMEOUT);
-    assert (Greeter.FPrintUtils.string_to_messagetext ("Login failed") == FAILED);
-    assert (Greeter.FPrintUtils.string_to_messagetext ("Password:") == OTHER);
+    assert_cmpint (Greeter.FPrintUtils.string_to_messagetext ("Place your finger on the fingerprint reader"), CompareOperator.EQ, Greeter.FPrintUtils.MessageText.FPRINT_PLACE);
+    assert_cmpint (Greeter.FPrintUtils.string_to_messagetext ("Swipe your right thumb across the fingerprint reader"), CompareOperator.EQ, Greeter.FPrintUtils.MessageText.FPRINT_SWIPE);
+    assert_cmpint (Greeter.FPrintUtils.string_to_messagetext ("Failed to match fingerprint"), CompareOperator.EQ, Greeter.FPrintUtils.MessageText.FPRINT_NO_MATCH);
+    assert_cmpint (Greeter.FPrintUtils.string_to_messagetext ("Verification timed out"), CompareOperator.EQ, Greeter.FPrintUtils.MessageText.FPRINT_TIMEOUT);
+    assert_cmpint (Greeter.FPrintUtils.string_to_messagetext ("Login failed"), CompareOperator.EQ, Greeter.FPrintUtils.MessageText.FAILED);
+    assert_cmpint (Greeter.FPrintUtils.string_to_messagetext ("Password:"), CompareOperator.EQ, Greeter.FPrintUtils.MessageText.OTHER);
 }
 
+/* Never released: its watcher ends the daemon with this process */
+TestDBus bus_daemon;
+
 void test_session_manager () {
+    if (Environment.find_program_in_path ("dbus-daemon") == null) {
+        Test.skip ("no dbus-daemon");
+        return;
+    }
+    // A bus of this test's own, so that it runs where there is no session
+    bus_daemon = new TestDBus (TestDBusFlags.NONE);
+    bus_daemon.up ();
     var manager = new GreeterSessionManager.GnomeSessionManager ();
     try {
         var bus = Bus.get_sync (BusType.SESSION);
         var sender = new BusName (bus.unique_name);
         var first = manager.register_client ("gsd-color", "", sender);
         // gnome-settings-daemon registering twice gets the same client
-        assert (manager.register_client ("gsd-color", "", sender) == first);
-        assert (manager.register_client ("gsd-power", "", sender) != first);
+        assert_cmpstr (manager.register_client ("gsd-color", "", sender), CompareOperator.EQ, first);
+        assert_cmpstr (manager.register_client ("gsd-power", "", sender), CompareOperator.NE, first);
         manager.unregister_client (first);
-        assert (manager.register_client ("gsd-color", "", sender) != first);
-        assert (manager.session_name == "pantheon" && manager.is_session_running ());
-        assert (!manager.is_inhibited (4) && manager.can_shutdown ());
+        assert_cmpstr (manager.register_client ("gsd-color", "", sender), CompareOperator.NE, first);
+        assert_cmpstr (manager.session_name, CompareOperator.EQ, "pantheon");
+        assert_true (manager.is_session_running ());
+        assert_false (manager.is_inhibited (4));
+        assert_true (manager.can_shutdown ());
     } catch (Error e) {
         error ("%s", e.message);
     }

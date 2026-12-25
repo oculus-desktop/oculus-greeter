@@ -137,7 +137,8 @@ public class Greeter.Application : Gtk.Application {
         active_window.present ();
     }
 
-    public static int main (string[] args) {
+    /* main (), in Main.vala, apart so that the tests can have their own */
+    public static int launch (string[] args) {
         string[] filtered = {};
         foreach (unowned var arg in args) {
             if (arg == "--lock") {

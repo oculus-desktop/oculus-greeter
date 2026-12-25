@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The keys the greeter writes for the chosen user, so that the tests need nobody else's schemas.
+     GTK and Granite read some of org.gnome.desktop.interface, so those are here too. -->
+<schemalist>
+  <enum id="greeter.test.choice">
+    <value nick="first" value="0"/>
+    <value nick="second" value="1"/>
+    <value nick="third" value="2"/>
+  </enum>
+  <schema id="org.gnome.desktop.input-sources" path="/greeter-test/org/gnome/desktop/input-sources/">
+    <key type="a(ss)" name="sources"><default>[]</default></key>
+    <key type="u" name="current"><default>0</default></key>
+    <key type="as" name="xkb-options"><default>[]</default></key>
+  </schema>
+  <schema id="org.gnome.desktop.peripherals.mouse" path="/greeter-test/org/gnome/desktop/peripherals/mouse/">
+    <key type="b" name="left-handed"><default>false</default></key>
+    <key enum="greeter.test.choice" name="accel-profile"><default>'first'</default></key>
+    <key type="b" name="natural-scroll"><default>false</default></key>
+    <key type="d" name="speed"><default>0.0</default></key>
+  </schema>
+  <schema id="org.gnome.desktop.peripherals.touchpad" path="/greeter-test/org/gnome/desktop/peripherals/touchpad/">
+    <key enum="greeter.test.choice" name="click-method"><default>'first'</default></key>
+    <key type="b" name="disable-while-typing"><default>false</default></key>
+    <key type="b" name="edge-scrolling-enabled"><default>false</default></key>
+    <key type="b" name="natural-scroll"><default>false</default></key>
+    <key enum="greeter.test.choice" name="send-events"><default>'first'</default></key>
+    <key type="d" name="speed"><default>0.0</default></key>
+    <key type="b" name="tap-to-click"><default>false</default></key>
+    <key type="b" name="two-finger-scrolling-enabled"><default>false</default></key>
+  </schema>
+  <schema id="io.elementary.settings-daemon.prefers-color-scheme" path="/greeter-test/io/elementary/settings-daemon/prefers-color-scheme/">
+    <key type="(dd)" name="last-coordinates"><default>(0.0, 0.0)</default></key>
+    <key enum="greeter.test.choice" name="prefer-dark-schedule"><default>'first'</default></key>
+    <key type="d" name="prefer-dark-schedule-from"><default>0.0</default></key>
+    <key type="d" name="prefer-dark-schedule-to"><default>0.0</default></key>
+  </schema>
+  <schema id="org.gnome.settings-daemon.peripherals.touchscreen" path="/greeter-test/org/gnome/settings-daemon/peripherals/touchscreen/">
+    <key type="b" name="orientation-lock"><default>false</default></key>
+  </schema>
+  <schema id="org.gnome.desktop.background" path="/greeter-test/org/gnome/desktop/background/">
+    <key enum="greeter.test.choice" name="picture-options"><default>'first'</default></key>
+    <key type="s" name="picture-uri"><default>''</default></key>
+    <key type="s" name="primary-color"><default>''</default></key>
+  </schema>
+  <schema id="io.elementary.desktop.wingpanel" path="/greeter-test/io/elementary/desktop/wingpanel/">
+    <key type="b" name="use-transparency"><default>false</default></key>
+  </schema>
+  <schema id="io.elementary.desktop.wingpanel.power" path="/greeter-test/io/elementary/desktop/wingpanel/power/">
+    <key type="b" name="show-percentage"><default>false</default></key>
+  </schema>
+  <schema id="org.gnome.settings-daemon.plugins.color" path="/greeter-test/org/gnome/settings-daemon/plugins/color/">
+    <key type="b" name="night-light-enabled"><default>false</default></key>
+    <key type="(dd)" name="night-light-last-coordinates"><default>(0.0, 0.0)</default></key>
+    <key type="b" name="night-light-schedule-automatic"><default>false</default></key>
+    <key type="d" name="night-light-schedule-from"><default>0.0</default></key>
+    <key type="d" name="night-light-schedule-to"><default>0.0</default></key>
+    <key type="u" name="night-light-temperature"><default>0</default></key>
+  </schema>
+  <schema id="org.gnome.settings-daemon.plugins.power" path="/greeter-test/org/gnome/settings-daemon/plugins/power/">
+    <key type="i" name="sleep-inactive-ac-timeout"><default>0</default></key>
+    <key enum="greeter.test.choice" name="sleep-inactive-ac-type"><default>'first'</default></key>
+    <key type="i" name="sleep-inactive-battery-timeout"><default>0</default></key>
+    <key enum="greeter.test.choice" name="sleep-inactive-battery-type"><default>'first'</default></key>
+  </schema>
+</schemalist>

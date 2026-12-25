@@ -111,7 +111,7 @@ public class Greeter.UserCard : Greeter.BaseCard {
             margin_end = 24
         };
         login_stack.add_named (password_box, "password");
-        login_stack.add_named (login_button, "button");
+        login_stack.add_named (login_box, "button");
         login_stack.add_named (disabled_box, "disabled");
         migration_view = new Greeter.MigrationView ();
         migration_view.answered.connect ((answer) => migration_answered (answer));
@@ -490,11 +490,15 @@ public class Greeter.UserCard : Greeter.BaseCard {
         var background_settings = new GLib.Settings ("org.gnome.desktop.background");
         background_settings.set_enum ("picture-options", settings_act.picture_options);
 
-        try {
-            var uri = Filename.to_uri (generate_background_image_path (), null);
-            set_or_reset_settings_key (background_settings, "picture-uri", uri);
-        } catch (Error e) {
-            critical ("Failed to set background URI: %s", e.message);
+        // There is no picture to name for a plain colour
+        var background_path = generate_background_image_path ();
+        if (background_path != "") {
+            try {
+                var uri = Filename.to_uri (background_path, null);
+                set_or_reset_settings_key (background_settings, "picture-uri", uri);
+            } catch (Error e) {
+                critical ("Failed to set background URI: %s", e.message);
+            }
         }
 
         set_or_reset_settings_key (background_settings, "primary-color", settings_act.primary_color);

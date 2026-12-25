@@ -4,7 +4,7 @@
  */
 
 // The greeter's cards and views, driven, with stand-ins for Gala's lock keys and Family's screen time on a private
-// bus. Nothing is sent to the real encryption service.
+// bus of this process's own. Nothing is sent to the real encryption service.
 
 [DBus (name = "com.oculusdesktop.gala.DesktopIntegration")]
 public class FakeGala : Object {
@@ -76,7 +76,7 @@ delegate bool Condition ();
 void wait_until (Condition condition) {
     var timer = new Timer ();
     while (!condition ()) {
-        assert (timer.elapsed () < 15);
+        assert_cmpfloat (timer.elapsed (), CompareOperator.LT, 15);
         if (!MainContext.default ().iteration (false)) {
             Thread.usleep (2000);
         }
@@ -157,95 +157,111 @@ void test_migration_view () {
     var bar = (Gtk.ProgressBar) bars[0];
 
     view.update ("state resuming");
-    assert (says (view, "Picking up where it left off.") && says (view, "Getting ready…"));
-    assert (!bar.show_text);
+    assert_true (says (view, "Picking up where it left off."));
+    assert_true (says (view, "Getting ready…"));
+    assert_false (bar.show_text);
     wait_until (() => bar.pulse_step > 0);
     view.update ("state finishing");
-    assert (says (view, "Finishing up…"));
+    assert_true (says (view, "Finishing up…"));
 
     view.update ("progress 50 200");
-    assert (bar.fraction == 0.25 && bar.text == "25%" && bar.show_text);
-    assert (says (view, "%s of %s".printf (format_size (50), format_size (200))));
+    assert_cmpfloat (bar.fraction, CompareOperator.EQ, 0.25);
+    assert_cmpstr (bar.text, CompareOperator.EQ, "25%");
+    assert_true (bar.show_text);
+    assert_true (says (view, "%s of %s".printf (format_size (50), format_size (200))));
     // A total not known yet changes nothing
     view.update ("progress 3 0");
-    assert (bar.fraction == 0.25);
+    assert_cmpfloat (bar.fraction, CompareOperator.EQ, 0.25);
     view.update ("progress 300 200");
-    assert (bar.fraction == 1.0);
+    assert_cmpfloat (bar.fraction, CompareOperator.EQ, 1.0);
 
     view.update ("ask space 2100000000");
-    assert (says (view, "Free up at least %s to migrate".printf (format_size (2100000000))));
-    assert (!bar.visible);
+    assert_true (says (view, "Free up at least %s to migrate".printf (format_size (2100000000))));
+    assert_false (bar.visible);
     button (view, "Try Again").clicked ();
-    assert (answers[0] == "retry" && bar.visible && says (view, "Migrating your files"));
+    assert_cmpstr (answers[0], CompareOperator.EQ, "retry");
+    assert_true (bar.visible);
+    assert_true (says (view, "Migrating your files"));
     view.update ("ask space 5");
     button (view, "Sign In Without Migrating").clicked ();
-    assert (answers[1] == "skip");
+    assert_cmpstr (answers[1], CompareOperator.EQ, "skip");
 
     // On battery it tries again by itself once some time has passed
     view.update ("ask battery");
-    assert (says (view, "Plug in your computer to continue"));
+    assert_true (says (view, "Plug in your computer to continue"));
     wait_until (() => answers.length == 3);
-    assert (answers[2] == "retry");
+    assert_cmpstr (answers[2], CompareOperator.EQ, "retry");
 
     view.update ("failed The disk reported an error");
-    assert (view.failed && says (view, "Your files are safe") && says (view, "The disk reported an error"));
+    assert_true (view.failed);
+    assert_true (says (view, "Your files are safe"));
+    assert_true (says (view, "The disk reported an error"));
     button (view, "Try Again").clicked ();
-    assert (dismissed && !view.failed && bar.fraction == 0 && answers.length == 3);
+    assert_true (dismissed);
+    assert_false (view.failed);
+    assert_cmpfloat (bar.fraction, CompareOperator.EQ, 0);
+    assert_cmpint (answers.length, CompareOperator.EQ, 3);
     window.destroy ();
 }
 
 void test_approver_picker () {
     var named = new Greeter.ApproverPicker ({});
-    assert (!named.parents_only && named.user == "");
+    assert_false (named.parents_only);
+    assert_cmpstr (named.user, CompareOperator.EQ, "");
     var chosen = 0;
     named.chosen.connect (() => chosen++);
     var entries = all (named, typeof (Gtk.Entry));
     ((Gtk.Entry) entries[0]).text = "admin";
     ((Gtk.Entry) entries[0]).activate ();
-    assert (named.user == "admin" && chosen == 1);
+    assert_cmpstr (named.user, CompareOperator.EQ, "admin");
+    assert_cmpint (chosen, CompareOperator.EQ, 1);
 
     var mixed = new Greeter.ApproverPicker ({ { "pat", "Pat", true }, { "sam", "Sam", false } });
-    assert (!mixed.parents_only && mixed.user == "pat");
+    assert_false (mixed.parents_only);
+    assert_cmpstr (mixed.user, CompareOperator.EQ, "pat");
     mixed.chosen.connect (() => chosen++);
     var dropdowns = all (mixed, typeof (Gtk.DropDown));
     var dropdown = (Gtk.DropDown) dropdowns[0];
     var window = present (mixed);
     wait_until (() => says (mixed, "Pat"));
     dropdown.selected = 1;
-    assert (mixed.user == "sam" && chosen == 2);
+    assert_cmpstr (mixed.user, CompareOperator.EQ, "sam");
+    assert_cmpint (chosen, CompareOperator.EQ, 2);
     window.destroy ();
 
-    assert (new Greeter.ApproverPicker ({ { "pat", "Pat", true } }).parents_only);
+    assert_true (new Greeter.ApproverPicker ({ { "pat", "Pat", true } }).parents_only);
 }
 
 void test_encrypt_offer () {
     var status = new Greeter.EncryptOfferView.Status () { tpm = true, mains = false };
     var view = new Greeter.EncryptOfferView (status);
     var window = present (view);
-    assert (says (view, "Encrypt this computer?") && says (view, "Plug in your computer to continue"));
-    assert (!button (view, "Continue").sensitive);
+    assert_true (says (view, "Encrypt this computer?"));
+    assert_true (says (view, "Plug in your computer to continue"));
+    assert_false (button (view, "Continue").sensitive);
     window.destroy ();
 
     // Without a security chip there is only a passphrase, confirmed by an administrator
     view = new Greeter.EncryptOfferView (new Greeter.EncryptOfferView.Status ());
     window = present (view);
-    assert (all (view, typeof (Gtk.CheckButton)).length == 1); // only "I have saved it", on the key page
+    assert_cmpint (all (view, typeof (Gtk.CheckButton)).length, CompareOperator.EQ, 1); // only "I have saved it", on the key page
     button (view, "Continue").clicked ();
     var stacks = all (view, typeof (Gtk.Stack));
     var stack = (Gtk.Stack) stacks[0];
-    assert (stack.visible_child_name == "confirm");
-    assert (says (view, "An administrator has to agree"));
+    assert_cmpstr (stack.visible_child_name, CompareOperator.EQ, "confirm");
+    assert_true (says (view, "An administrator has to agree"));
     button (view, "Back").clicked ();
-    assert (stack.visible_child_name == "choose");
+    assert_cmpstr (stack.visible_child_name, CompareOperator.EQ, "choose");
     window.destroy ();
 
     var grid = new Gtk.Grid ();
     Greeter.EncryptOfferView.fill (grid, { "a", "b", "c", "d", "e", "f", "g", "h" });
     // Numbered down four columns, so that it can be copied in order
-    assert (((Gtk.Label) grid.get_child_at (0, 1)).label == "2. b");
-    assert (((Gtk.Label) grid.get_child_at (3, 1)).label == "8. h");
+    assert_cmpstr (((Gtk.Label) grid.get_child_at (0, 1)).label, CompareOperator.EQ, "2. b");
+    assert_cmpstr (((Gtk.Label) grid.get_child_at (3, 1)).label, CompareOperator.EQ, "8. h");
     Greeter.EncryptOfferView.fill (grid, { "only" });
-    assert (((Gtk.Label) grid.get_child_at (0, 0)).label == "1. only" && grid.get_child_at (1, 0) == null);
+    assert_cmpstr (((Gtk.Label) grid.get_child_at (0, 0)).label, CompareOperator.EQ, "1. only");
+    assert_null (grid.get_child_at (1, 0));
 }
 
 void test_recovery_swap () {
@@ -258,7 +274,7 @@ void test_recovery_swap () {
     var window = present (view);
     var done = false;
     view.done.connect (() => done = true);
-    assert (says (view, "Switch to an easier recovery key?"));
+    assert_true (says (view, "Switch to an easier recovery key?"));
     var entries = all (view, typeof (Gtk.Entry));
     var name = (Gtk.Entry) entries[0];
     var passwords = all (view, typeof (Gtk.PasswordEntry));
@@ -267,7 +283,7 @@ void test_recovery_swap () {
 
     // Nothing is sent without a name and a password
     show.clicked ();
-    assert (show.sensitive);
+    assert_true (show.sensitive);
     name.text = "admin";
     password.text = "secret";
     show.clicked ();
@@ -290,24 +306,30 @@ void test_screen_time () {
     var window = present (widget);
     widget.start ();
     wait_until (() => widget.visible);
-    assert (reasons[0] == "bedtime for kid");
-    assert (says (widget, "Ask for More Time"));
+    assert_cmpstr (reasons[0], CompareOperator.EQ, "bedtime for kid");
+    assert_true (says (widget, "Ask for More Time"));
 
     var menus = all (widget, typeof (Gtk.MenuButton));
     var menu = (Gtk.MenuButton) menus[0];
     var choices = all (menu.popover.child, typeof (Gtk.Button));
-    assert (choices.length == 4);
+    assert_cmpint (choices.length, CompareOperator.EQ, 4);
     ((Gtk.Button) choices[1]).clicked ();
     wait_until (() => says (widget, "Asked a Parent"));
-    assert (!menu.sensitive);
+    assert_false (menu.sensitive);
+    // The words change as soon as the button is pressed: the call follows
+    wait_until (() => {
+        family.mutex.lock ();
+        var minutes = family.asked_minutes;
+        family.mutex.unlock ();
+        return minutes == 30;
+    });
     family.mutex.lock ();
-    assert (family.asked_minutes == 30);
     family.allowed = true;
     family.mutex.unlock ();
 
     // A parent answers: the next look finds out
     wait_until (() => given == 1 && !widget.visible);
-    assert (reasons.length == 1);
+    assert_cmpint (reasons.length, CompareOperator.EQ, 1);
     widget.stop ();
     window.destroy ();
 }
@@ -317,7 +339,7 @@ void test_lock_keys () {
     var window = present (revealer_box);
     var revealers = all (revealer_box, typeof (Gtk.Revealer));
     var revealer = (Gtk.Revealer) revealers[0];
-    assert (!revealer.reveal_child);
+    assert_false (revealer.reveal_child);
     AtomicInt.set (ref gala.caps, 1);
     gala.caps_lock_state_changed ();
     wait_until (() => revealer.reveal_child && says (revealer_box, "Caps Lock is on"));
@@ -344,30 +366,36 @@ void test_manual_card () {
     var password = (Greeter.PasswordEntry) passwords[0];
     var entries = all (card, typeof (Gtk.Entry));
     var username = (Gtk.Entry) entries[0];
-    assert (!password.visibility);
+    assert_false (password.visibility);
 
     // Two sessions: there is a button to choose between them
     var buttons = all (card, typeof (Greeter.SessionButton));
-    assert (((Gtk.Widget) buttons[0]).visible);
+    assert_true (((Gtk.Widget) buttons[0]).visible);
 
     password.text = "hunter2";
     password.activate ();
-    assert (card.connecting && !password.sensitive && !username.sensitive);
+    assert_true (card.connecting);
+    assert_false (password.sensitive);
+    assert_false (username.sensitive);
     password.activate ();
-    assert (credentials.length == 1 && credentials[0] == "hunter2");
+    assert_cmpint (credentials.length, CompareOperator.EQ, 1);
+    assert_cmpstr (credentials[0], CompareOperator.EQ, "hunter2");
 
     card.wrong_credentials ();
-    assert (password.text == "" && password.has_css_class (Granite.CssClass.ERROR));
+    assert_cmpstr (password.text, CompareOperator.EQ, "");
+    assert_true (password.has_css_class (Granite.CssClass.ERROR));
     wait_until (() => !card.connecting);
-    assert (password.sensitive && !password.has_css_class (Granite.CssClass.ERROR));
+    assert_true (password.sensitive);
+    assert_false (password.has_css_class (Granite.CssClass.ERROR));
 
     username.text = "nobody";
     card.wrong_username ();
-    assert (username.text == "" && username.has_css_class (Granite.CssClass.ERROR));
+    assert_cmpstr (username.text, CompareOperator.EQ, "");
+    assert_true (username.has_css_class (Granite.CssClass.ERROR));
     wait_until (() => !username.has_css_class (Granite.CssClass.ERROR));
 
     card.focus (Gtk.DirectionType.LEFT);
-    assert (left);
+    assert_true (left);
     window.destroy ();
 }
 
@@ -376,16 +404,33 @@ void test_clock () {
     var labels = all (clock, typeof (Gtk.Label));
     var time = (Gtk.Label) labels[0];
     var date = (Gtk.Label) labels[1];
-    assert (date.label == new DateTime.now_local ().format (Granite.DateTime.get_default_date_format (true, true, false)));
+    assert_cmpstr (date.label, CompareOperator.EQ, new DateTime.now_local ().format (Granite.DateTime.get_default_date_format (true, true, false)));
     clock.is_24h = false;
     var twelve = time.label;
     clock.is_24h = true;
-    assert (time.label != twelve);
+    assert_cmpstr (time.label, CompareOperator.NE, twelve);
 }
 
+/* Never released: its watcher ends the daemon with this process */
+TestDBus bus_daemon;
+
 int main (string[] args) {
-    // The "system bus" is the test's private session bus: the real one is never touched
-    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", Environment.get_variable ("DBUS_SESSION_BUS_ADDRESS"), true);
+    if (Environment.find_program_in_path ("dbus-daemon") == null) {
+        return 77;
+    }
+    // The "system bus" is this private one too: the real buses are never touched. It starts before GTK, as
+    // GTestDBus's watcher must not inherit its drivers, and it clears the display.
+    var display = Environment.get_variable ("DISPLAY");
+    var wayland = Environment.get_variable ("WAYLAND_DISPLAY");
+    bus_daemon = new TestDBus (TestDBusFlags.NONE);
+    bus_daemon.up ();
+    if (display != null) {
+        Environment.set_variable ("DISPLAY", display, true);
+    }
+    if (wayland != null) {
+        Environment.set_variable ("WAYLAND_DISPLAY", wayland, true);
+    }
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", bus_daemon.get_bus_address (), true);
     if (!Gtk.init_check ()) {
         return 77;
     }
