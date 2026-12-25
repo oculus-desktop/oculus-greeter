@@ -43,6 +43,7 @@ greeter_resources = gnome.compile_resources(
 subdir('protocol')
 subdir('src')
 subdir('session-manager')
+subdir('tests')
 subdir('data')
 subdir('po')
 
