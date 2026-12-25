@@ -293,23 +293,16 @@ Variant portal (string method, Variant parameters) {
 void test_user_list () {
     wait_until (() => all (window (), typeof (Greeter.UserCard)).length == 2);
     /*
-     * The first card may start authenticating as soon as it is there: the carousel does not always say that it is
-     * on it. Either way, choosing another card must start theirs.
+     * The card of the user who signed in last is shown, though the accounts were there before the carousel was laid
+     * out. The first card may have started authenticating before that, which choosing theirs cancels.
      */
-    run_for (1000);
-    var sent = asked ();
-    var first_started = """{"type":"create_session","username":"pat"}""" in sent;
-    if (first_started) {
-        greetd.expect ("""{"type":"success"}""");
-        greetd.expect (secret ("Password:"));
-    }
-    var carousels = all (window (), typeof (Adw.Carousel));
-    ((Adw.Carousel) carousels[0]).scroll_to (card ("sam"), false);
+    var sent = "";
     wait_until (() => {
         sent += asked ();
         return """{"type":"create_session","username":"sam"}""" in sent;
     });
-    assert_true (first_started == ("cancel_session" in sent));
+    var carousel = (Adw.Carousel) all (window (), typeof (Adw.Carousel))[0];
+    wait_until (() => carousel.position == 1);
     var sam = card ("sam");
     wait_until (() => window ().has_css_class ("initialized"));
 

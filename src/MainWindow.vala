@@ -523,17 +523,14 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
 
             var user_to_select = gsettings.get_string ("last-user");
 
-            bool user_selected = false;
-            user_cards.head.foreach ((card) => {
+            unowned Greeter.UserCard selected = user_cards.peek_head ();
+            foreach (unowned var card in user_cards.head) {
                 if (card.user.user_name == user_to_select) {
-                    carousel.scroll_to (card, true);
-                    user_selected = true;
+                    selected = card;
                 }
-            });
-
-            if (!user_selected) {
-                carousel.scroll_to (user_cards.peek_head (), true);
             }
+
+            show_card (selected);
         } else if (!Greeter.Application.lock_mode) {
             datetime_revealer.reveal_child = false;
 
@@ -560,6 +557,23 @@ public class Greeter.MainWindow : Gtk.ApplicationWindow {
                 return Source.REMOVE;
             });
         }
+    }
+
+    /* The carousel cannot scroll to a card that has not been laid out, as when the accounts were there from the start */
+    private void show_card (Greeter.UserCard card) {
+        if (card.get_width () > 0) {
+            carousel.scroll_to (card, true);
+            return;
+        }
+
+        carousel.add_tick_callback (() => {
+            if (card.get_width () == 0) {
+                return Source.CONTINUE;
+            }
+
+            carousel.scroll_to (card, false);
+            return Source.REMOVE;
+        });
     }
 
     private void add_card (Act.User user) {
