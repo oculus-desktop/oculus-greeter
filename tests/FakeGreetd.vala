@@ -10,12 +10,23 @@ class FakeGreetd : Object {
     private Mutex mutex = Mutex ();
     private Queue<string> replies = new Queue<string> ();
     private GenericArray<string> requests = new GenericArray<string> ();
+    private int stopped = 0;
 
     public FakeGreetd (string path) throws Error {
         listener = new Socket (SocketFamily.UNIX, SocketType.STREAM, SocketProtocol.DEFAULT);
         listener.bind (new UnixSocketAddress (path), true);
         listener.listen ();
         new Thread<void*> ("greetd", serve);
+    }
+
+    // Ends the wait for another caller
+    public void stop () {
+        AtomicInt.set (ref stopped, 1);
+        try {
+            listener.shutdown (true, true);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
     }
 
     public void expect (string reply) {
@@ -73,7 +84,9 @@ class FakeGreetd : Object {
                 }
             }
         } catch (Error e) {
-            warning ("fake greetd: %s", e.message);
+            if (AtomicInt.get (ref stopped) == 0) {
+                warning ("fake greetd: %s", e.message);
+            }
         }
         return null;
     }

@@ -136,14 +136,29 @@ Gtk.Button button (Gtk.Widget root, string text) {
     error ("no button “%s”", text);
 }
 
-Gtk.Window present (Gtk.Widget child) {
-    var window = new Gtk.Window () {
-        child = child,
+/* A window for each case to show its widget in, closed again afterwards */
+Gtk.Window window;
+
+void window_up () {
+    window = new Gtk.Window () {
         default_width = 600,
         default_height = 700
     };
+}
+
+void window_down () {
+    // GLib also calls this for a case it frees without having run it (-p, a subprocess)
+    if (window == null) {
+        return;
+    }
+
+    window.destroy ();
+    window = null;
+}
+
+void present (Gtk.Widget child) {
+    window.child = child;
     window.present ();
-    return window;
 }
 
 void test_migration_view () {
@@ -152,7 +167,7 @@ void test_migration_view () {
     var dismissed = false;
     view.answered.connect ((answer) => answers.add (answer));
     view.dismissed.connect (() => dismissed = true);
-    var window = present (view);
+    present (view);
     var bars = all (view, typeof (Gtk.ProgressBar));
     var bar = (Gtk.ProgressBar) bars[0];
 
@@ -201,7 +216,6 @@ void test_migration_view () {
     assert_false (view.failed);
     assert_cmpfloat (bar.fraction, CompareOperator.EQ, 0);
     assert_cmpint (answers.length, CompareOperator.EQ, 3);
-    window.destroy ();
 }
 
 void test_approver_picker () {
@@ -222,12 +236,11 @@ void test_approver_picker () {
     mixed.chosen.connect (() => chosen++);
     var dropdowns = all (mixed, typeof (Gtk.DropDown));
     var dropdown = (Gtk.DropDown) dropdowns[0];
-    var window = present (mixed);
+    present (mixed);
     wait_until (() => says (mixed, "Pat"));
     dropdown.selected = 1;
     assert_cmpstr (mixed.user, CompareOperator.EQ, "sam");
     assert_cmpint (chosen, CompareOperator.EQ, 2);
-    window.destroy ();
 
     assert_true (new Greeter.ApproverPicker ({ { "pat", "Pat", true } }).parents_only);
 }
@@ -235,15 +248,14 @@ void test_approver_picker () {
 void test_encrypt_offer () {
     var status = new Greeter.EncryptOfferView.Status () { tpm = true, mains = false };
     var view = new Greeter.EncryptOfferView (status);
-    var window = present (view);
+    present (view);
     assert_true (says (view, "Encrypt this computer?"));
     assert_true (says (view, "Plug in your computer to continue"));
     assert_false (button (view, "Continue").sensitive);
-    window.destroy ();
 
     // Without a security chip there is only a passphrase, confirmed by an administrator
     view = new Greeter.EncryptOfferView (new Greeter.EncryptOfferView.Status ());
-    window = present (view);
+    present (view);
     assert_cmpint (all (view, typeof (Gtk.CheckButton)).length, CompareOperator.EQ, 1); // only "I have saved it", on the key page
     button (view, "Continue").clicked ();
     var stacks = all (view, typeof (Gtk.Stack));
@@ -252,7 +264,6 @@ void test_encrypt_offer () {
     assert_true (says (view, "An administrator has to agree"));
     button (view, "Back").clicked ();
     assert_cmpstr (stack.visible_child_name, CompareOperator.EQ, "choose");
-    window.destroy ();
 
     var grid = new Gtk.Grid ();
     Greeter.EncryptOfferView.fill (grid, { "a", "b", "c", "d", "e", "f", "g", "h" });
@@ -271,7 +282,7 @@ void test_recovery_swap () {
         return;
     }
     var view = new Greeter.RecoverySwapView (new Greeter.EncryptOfferView.Status ());
-    var window = present (view);
+    present (view);
     var done = false;
     view.done.connect (() => done = true);
     assert_true (says (view, "Switch to an easier recovery key?"));
@@ -293,7 +304,6 @@ void test_recovery_swap () {
     // Skipping goes on even so
     button (view, "Skip").clicked ();
     wait_until (() => done);
-    window.destroy ();
 }
 
 void test_screen_time () {
@@ -303,7 +313,7 @@ void test_screen_time () {
     widget.out_of_time.connect ((reason) => reasons.add (reason));
     widget.time_given.connect (() => given++);
     family.allowed = false;
-    var window = present (widget);
+    present (widget);
     widget.start ();
     wait_until (() => widget.visible);
     assert_cmpstr (reasons[0], CompareOperator.EQ, "bedtime for kid");
@@ -331,12 +341,11 @@ void test_screen_time () {
     wait_until (() => given == 1 && !widget.visible);
     assert_cmpint (reasons.length, CompareOperator.EQ, 1);
     widget.stop ();
-    window.destroy ();
 }
 
 void test_lock_keys () {
     var revealer_box = new Greeter.CapsLockRevealer ();
-    var window = present (revealer_box);
+    present (revealer_box);
     var revealers = all (revealer_box, typeof (Gtk.Revealer));
     var revealer = (Gtk.Revealer) revealers[0];
     assert_false (revealer.reveal_child);
@@ -352,12 +361,11 @@ void test_lock_keys () {
     AtomicInt.set (ref gala.num, 0);
     gala.num_lock_state_changed ();
     wait_until (() => !revealer.reveal_child);
-    window.destroy ();
 }
 
 void test_manual_card () {
     var card = new Greeter.ManualCard ();
-    var window = present (card);
+    present (card);
     var credentials = new GenericArray<string> ();
     var left = false;
     card.provide_credential.connect ((credential) => credentials.add (credential));
@@ -396,7 +404,6 @@ void test_manual_card () {
 
     card.focus (Gtk.DirectionType.LEFT);
     assert_true (left);
-    window.destroy ();
 }
 
 void test_clock () {
@@ -459,13 +466,15 @@ int main (string[] args) {
     select.set_state_hint (sessions.end ());
     app.add_action (select);
 
-    Test.add_func ("/greeter/migration-view", test_migration_view);
-    Test.add_func ("/greeter/approver-picker", test_approver_picker);
-    Test.add_func ("/greeter/encrypt-offer", test_encrypt_offer);
-    Test.add_func ("/greeter/recovery-swap", test_recovery_swap);
-    Test.add_func ("/greeter/screen-time", test_screen_time);
-    Test.add_func ("/greeter/lock-keys", test_lock_keys);
-    Test.add_func ("/greeter/manual-card", test_manual_card);
+    var greeter = new TestSuite ("greeter");
+    greeter.add (new TestCase ("migration-view", window_up, test_migration_view, window_down));
+    greeter.add (new TestCase ("approver-picker", window_up, test_approver_picker, window_down));
+    greeter.add (new TestCase ("encrypt-offer", window_up, test_encrypt_offer, window_down));
+    greeter.add (new TestCase ("recovery-swap", window_up, test_recovery_swap, window_down));
+    greeter.add (new TestCase ("screen-time", window_up, test_screen_time, window_down));
+    greeter.add (new TestCase ("lock-keys", window_up, test_lock_keys, window_down));
+    greeter.add (new TestCase ("manual-card", window_up, test_manual_card, window_down));
+    TestSuite.get_root ().add_suite ((owned) greeter);
     Test.add_func ("/greeter/clock", test_clock);
     return Test.run ();
 }

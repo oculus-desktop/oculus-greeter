@@ -7,6 +7,61 @@
 // fingerprint messages and the stand-in session manager.
 
 FakeGreetd greetd;
+/* The case's own folder, with its session files and greetd's socket */
+string dir;
+
+void greetd_up () {
+    try {
+        dir = DirUtils.make_tmp ("greeter-test-XXXXXX");
+        var sessions = Path.build_filename (dir, "sessions");
+        DirUtils.create (sessions, 0700);
+        string[] names = { "pantheon-wayland", "plain", "hidden", "unlisted", "broken" };
+        string[] bodies = {
+            "Name=Pantheon\nExec=gnome-session \"--session=pantheon wayland\"\nDesktopNames=Pantheon;GNOME;\n",
+            "Name=Plain\nExec=plain-session\n",
+            "Name=Hidden\nExec=x\nHidden=true\n",
+            "Name=Unlisted\nExec=x\nNoDisplay=true\n",
+            "Name=Broken\n"
+        };
+        for (int i = 0; i < names.length; i++) {
+            FileUtils.set_contents (Path.build_filename (sessions, names[i] + ".desktop"), "[Desktop Entry]\n" + bodies[i]);
+        }
+        FileUtils.set_contents (Path.build_filename (sessions, "README"), "not a session");
+        Environment.set_variable ("GREETD_SESSION_DIRS", sessions, true);
+
+        var socket = Path.build_filename (dir, "greetd.sock");
+        greetd = new FakeGreetd (socket);
+        Environment.set_variable ("GREETD_SOCK", socket, true);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
+
+void greetd_down () {
+    // GLib also calls this for a case it frees without having run it (-p, a subprocess)
+    if (greetd == null) {
+        return;
+    }
+
+    greetd.stop ();
+    greetd = null;
+    remove_tree (File.new_for_path (dir));
+}
+
+void remove_tree (File file) {
+    try {
+        if (file.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) == FileType.DIRECTORY) {
+            var children = file.enumerate_children (FileAttribute.STANDARD_NAME, FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            FileInfo? info;
+            while ((info = children.next_file ()) != null) {
+                remove_tree (file.get_child (info.get_name ()));
+            }
+        }
+        file.delete ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
 
 void test_sessions () {
     var client = new Greeter.GreetdClient (null);
@@ -210,38 +265,15 @@ void test_session_manager () {
 }
 
 int main (string[] args) {
-    try {
-        var dir = DirUtils.make_tmp ("greeter-test-XXXXXX");
-        var sessions = Path.build_filename (dir, "sessions");
-        DirUtils.create (sessions, 0700);
-        string[] names = { "pantheon-wayland", "plain", "hidden", "unlisted", "broken" };
-        string[] bodies = {
-            "Name=Pantheon\nExec=gnome-session \"--session=pantheon wayland\"\nDesktopNames=Pantheon;GNOME;\n",
-            "Name=Plain\nExec=plain-session\n",
-            "Name=Hidden\nExec=x\nHidden=true\n",
-            "Name=Unlisted\nExec=x\nNoDisplay=true\n",
-            "Name=Broken\n"
-        };
-        for (int i = 0; i < names.length; i++) {
-            FileUtils.set_contents (Path.build_filename (sessions, names[i] + ".desktop"), "[Desktop Entry]\n" + bodies[i]);
-        }
-        FileUtils.set_contents (Path.build_filename (sessions, "README"), "not a session");
-        Environment.set_variable ("GREETD_SESSION_DIRS", sessions, true);
-
-        var socket = Path.build_filename (dir, "greetd.sock");
-        greetd = new FakeGreetd (socket);
-        Environment.set_variable ("GREETD_SOCK", socket, true);
-    } catch (Error e) {
-        error ("%s", e.message);
-    }
-
     Test.init (ref args);
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
-    Test.add_func ("/greeter/sessions", test_sessions);
-    Test.add_func ("/greeter/policy", test_policy);
-    Test.add_func ("/greeter/sign-in", test_sign_in);
-    Test.add_func ("/greeter/migration", test_migration);
-    Test.add_func ("/greeter/start-session", test_start_session);
+    var greeter = new TestSuite ("greeter");
+    greeter.add (new TestCase ("sessions", greetd_up, test_sessions, greetd_down));
+    greeter.add (new TestCase ("policy", greetd_up, test_policy, greetd_down));
+    greeter.add (new TestCase ("sign-in", greetd_up, test_sign_in, greetd_down));
+    greeter.add (new TestCase ("migration", greetd_up, test_migration, greetd_down));
+    greeter.add (new TestCase ("start-session", greetd_up, test_start_session, greetd_down));
+    TestSuite.get_root ().add_suite ((owned) greeter);
     Test.add_func ("/greeter/fingerprint", test_fingerprint_messages);
     Test.add_func ("/greeter/session-manager", test_session_manager);
     return Test.run ();
